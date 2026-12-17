@@ -54,7 +54,7 @@ IMGUI_OBJ := $(B)/imgui/imgui.o $(B)/imgui/imgui_draw.o $(B)/imgui/imgui_tables.
 
 ifeq ($(PLATFORM),linux)
 EXE      := $(B)/lasrecomp
-DEPINC   := $(if $(DEPS),-I$(DEPS)/include)
+DEPINC   := $(if $(DEPS),-I$(DEPS)/include) -I$(CURDIR)/third_party/vma  # (VMA, header-only: MSYS2 has it, Arch doesn't)
 ifeq ($(ARCH),x86_64)
 GENARCH  ?= -march=x86-64-v3  # as on Windows (see there)
 endif
@@ -69,6 +69,7 @@ BACKEND_OBJ := $(patsubst runtime/%.cpp,$(B)/rt/%.o,$(patsubst runtime/%.c,$(B)/
 IMGUI_OBJ += $(B)/imgui/imgui_impl_vulkan.o
 UIFLAGS  := -x c++  # the .mm UI sources are plain C++
 GAMELIB  := $(B)/lasgame.so
+$(B)/rt/nvn/vulkan/fsr3.o: CXXFLAGS += -fdeclspec  # (the FidelityFX headers' __declspec; FSR 3.1 is Windows-only: FSR 1 here)
 GAMELIB_LDFLAGS := -shared -fuse-ld=lld  # (the runtime functions it calls: the app's own, -rdynamic)
 GAMELIB_SHARED := -shared
 else
@@ -239,7 +240,7 @@ gen-helper:
 	USERPROFILE="$$(cygpath -w ~ 2>/dev/null || echo $$HOME)" \
 	$(PY) -m PyInstaller --noconfirm --clean --log-level WARN --distpath build/helper --workpath build/pyinstaller \
 	    tools/lasgen.spec
-	$(PY) tools/pe_no_cfg.py build/helper/lasgen/lasgen.exe
+	$(if $(filter windows,$(PLATFORM)),$(PY) tools/pe_no_cfg.py build/helper/lasgen/lasgen.exe)  # (a Windows exe only)
 	@du -sh build/helper/lasgen
 
 # A copy to play while build/ is rebuilt (the exe in use is locked on Windows): build/jogo/ (tools/publicar_jogo.sh)

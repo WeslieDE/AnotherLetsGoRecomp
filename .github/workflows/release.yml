@@ -1,0 +1,147 @@
+# Builds the Windows zip and the Linux AppImage, and publishes them as a GitHub release.
+#   - a tag v<version> (git tag v0.8.0 && git push origin v0.8.0): build both, then a release with the two files;
+#     a tag with a dash (v0.8.0-beta1) is a pre-release. The tag must match RT_APP_VERSION in runtime/paths.h.
+#   - Actions -> Release -> Run workflow: build both, files as workflow artifacts only (no release).
+# Release notes: the CHANGELOG.md section of that version (## <version> ...).
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          VERSION=$(sed -n 's/^#define RT_APP_VERSION "\(.*\)".*/\1/p' runtime/paths.h)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "${GITHUB_REF_NAME#v}" != "$VERSION" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME doesn't match RT_APP_VERSION $VERSION (runtime/paths.h)"; exit 1
+          fi
+
+  linux:
+    needs: version
+    runs-on: ubuntu-latest
+    # Built on Ubuntu 22.04 so the AppImage runs on systems as old as that (glibc 2.35: Steam Deck, Ubuntu LTS ...)
+    container: ubuntu:22.04
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: Packages
+        run: |
+          apt-get update -q
+          apt-get install -yq --no-install-recommends ca-certificates curl wget gnupg lsb-release software-properties-common \
+            git make nasm patchelf file xz-utils zip unzip pkg-config python3 python3-venv python3-pip \
+            libvulkan-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev \
+            libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libegl1-mesa-dev libgl-dev \
+            libpulse-dev libasound2-dev libpipewire-0.3-dev libdbus-1-dev libudev-dev libdrm-dev libgbm-dev
+          # clang / lld 19 (22.04's own clang is 14)
+          wget -qO /tmp/llvm.sh https://apt.llvm.org/llvm.sh && bash /tmp/llvm.sh 19
+          for t in clang clang++ ld.lld lld llvm-ar llvm-nm; do ln -sf /usr/bin/$t-19 /usr/local/bin/$t; done
+          ln -sf /usr/bin/llvm-nm-19 /usr/local/bin/nm
+          python3 -m pip install -q cmake ninja   # (newer than 22.04's, for shaderc)
+      - uses: actions/checkout@v4
+      - name: Cache dependencies
+        uses: actions/cache@v4
+        with:
+          path: build/deps-linux
+          key: deps-linux-jammy-${{ hashFiles('tools/build_deps_linux.sh') }}
+      - name: Dependencies (FFmpeg, SDL3, shaderc, Vulkan headers)
+        run: PORTABLE=1 CC=clang CXX=clang++ tools/build_deps_linux.sh
+      - name: Game code generator and compiler
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install -q capstone unicorn lz4 pyinstaller
+          make gen-helper
+          tools/fetch_zig.sh
+      - name: AppImage
+        run: tools/build_appimage.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: build/dist/AnotherLetsGoRecomp-*-x86_64.AppImage
+          if-no-files-found: error
+
+  windows:
+    needs: version
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          path-type: inherit   # (the Python above, for the generator's venv)
+          install: >-
+            make zip unzip
+            mingw-w64-ucrt-x86_64-clang mingw-w64-ucrt-x86_64-lld mingw-w64-ucrt-x86_64-binutils
+            mingw-w64-ucrt-x86_64-sdl3 mingw-w64-ucrt-x86_64-vulkan-devel mingw-w64-ucrt-x86_64-shaderc
+            mingw-w64-ucrt-x86_64-spirv-tools mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-nasm
+            mingw-w64-ucrt-x86_64-vulkan-memory-allocator
+      - uses: actions/checkout@v4
+      - name: Cache dependencies
+        uses: actions/cache@v4
+        with:
+          path: build/deps-win
+          key: deps-win-${{ hashFiles('tools/build_deps_windows.sh') }}
+      - name: Dependencies (LGPL FFmpeg)
+        run: make deps-windows
+      - name: Game code generator and compiler
+        run: |
+          python -m venv .venv
+          .venv/Scripts/python.exe -m pip install -q capstone unicorn lz4 pyinstaller
+          make gen-helper
+          tools/fetch_zig.sh
+      - name: Release zip
+        run: make dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: build/dist/AnotherLetsGoRecomp-*-windows.zip
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [version, linux, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Release notes from CHANGELOG.md
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          awk -v v="$VERSION" '/^## /{p = index($0, "## " v " ") == 1 || $0 == "## " v; next} p' CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "AnotherLetsGoRecomp $VERSION" > notes.md
+          cat notes.md
+          ls -la dist
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: AnotherLetsGoRecomp ${{ needs.version.outputs.version }}
+          body_path: notes.md
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          files: dist/*
+          fail_on_unmatched_files: true

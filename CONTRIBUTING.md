@@ -53,3 +53,17 @@ Commits are written in **English** and follow [Conventional Commits](https://www
   sticks`, `docs: record the aura flicker as an open issue`.
 - No `Co-Authored-By` or tool attribution lines.
 - Documentation inside `docs/` stays in Portuguese; commit messages, code comments and the README are in English.
+
+## Releases
+
+`.github/workflows/release.yml` builds the Windows zip (MSYS2 UCRT64) and the Linux AppImage (in an Ubuntu
+22.04 container, so it runs on systems back to glibc 2.35), and publishes them:
+
+1. Set `RT_APP_VERSION` in `runtime/paths.h` and add a `## <version> (<date>)` section to `CHANGELOG.md` (it becomes
+   the release notes).
+2. Commit, then tag and push: `git tag v0.8.0 && git push origin main v0.8.0`. A tag with a dash (`v0.8.0-beta1`) is
+   published as a pre-release.
+
+Actions → Release → Run workflow builds both without publishing (the files are the run's artifacts). Don't tag
+releases for changes players don't get (docs, CI): every release is a download for every player and rebuilds their
+game code.

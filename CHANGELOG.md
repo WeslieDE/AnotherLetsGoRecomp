@@ -4,6 +4,8 @@
 
 The first release of **AnotherLetsGoRecomp**, the hard fork of Let's Go Recomp by raulzrrs (inactive), with its full history.
 
+- **Native Linux build**: an AppImage, built on Ubuntu 22.04 so it runs on systems back to glibc 2.35 (Steam Deck,
+  Ubuntu LTS). Data goes to `~/.local/share/lasrecomp`. FSR 3.1 stays Windows-only; Linux uses FSR 1.
 - The app is now called AnotherLetsGoRecomp (`AnotherLetsGoRecomp.exe`); your data folder, saves and settings are
   unchanged.
 

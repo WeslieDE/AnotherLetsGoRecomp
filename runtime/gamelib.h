@@ -61,6 +61,10 @@ bool gamelib_present(const char *game_dir);
 // The CPU level the game code is built for on this machine: "v3" (x86-64-v3: AVX2, FMA, BMI2) when the CPU has it, else
 // "v2" (x86-64-v2: SSE4.2, slower); LARECOMP_GAME_CPU=v2 asks for v2 on a v3 CPU. "base" off x86-64 (no level).
 const char *gamelib_cpu_level(void);
+// This CPU's x86-64 microarchitecture level, from CPUID itself: 3 (v3), 2 (v2), 1 (below v2), 0 off x86-64. Not
+// __builtin_cpu_supports("x86-64-v2"/"-v3"): clang reads those from bits that libgcc before GCC 12 never sets, so a
+// build linked against an older libgcc (Ubuntu 22.04) reported every CPU as below v2.
+int gamelib_cpu_x86_level(void);
 // The id a library must carry to be loaded here: GAMELIB_ID "-" gamelib_cpu_level().
 const char *gamelib_id(void);
 

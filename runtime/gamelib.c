@@ -16,12 +16,41 @@
 static const GameLibTables *g_tables;
 static char g_error[256];
 
+#if defined(__x86_64__)
+#include <cpuid.h>
+
+static unsigned long long xgetbv0(void) {
+    unsigned eax, edx;
+    __asm__ volatile("xgetbv" : "=a"(eax), "=d"(edx) : "c"(0));
+    return ((unsigned long long)edx << 32) | eax;
+}
+
+int gamelib_cpu_x86_level(void) {
+    static int level;
+    if (level) return level;
+    unsigned a, b, c1 = 0, d, c81 = 0, b7 = 0, max = __get_cpuid_max(0, NULL);
+    if (max >= 1) __cpuid(1, a, b, c1, d);
+    if (__get_cpuid_max(0x80000000u, NULL) >= 0x80000001u) __cpuid(0x80000001u, a, b, c81, d);
+    unsigned c7;
+    if (max >= 7) __cpuid_count(7, 0, a, b7, c7, d);
+    // v2: SSE3, SSSE3, SSE4.1, SSE4.2, POPCNT, CMPXCHG16B, LAHF/SAHF
+    const unsigned v2_c1 = bit_SSE3 | bit_SSSE3 | bit_SSE4_1 | bit_SSE4_2 | bit_POPCNT | bit_CMPXCHG16B;
+    if ((c1 & v2_c1) != v2_c1 || !(c81 & bit_LAHF_LM)) return level = 1;
+    // v3: + AVX, AVX2, FMA, F16C, MOVBE, BMI1, BMI2, LZCNT, with the OS saving the AVX state (XCR0 bits 1-2)
+    const unsigned v3_c1 = bit_AVX | bit_FMA | bit_F16C | bit_MOVBE | bit_OSXSAVE;
+    const unsigned v3_b7 = bit_AVX2 | bit_BMI | bit_BMI2;
+    if ((c1 & v3_c1) == v3_c1 && (b7 & v3_b7) == v3_b7 && (c81 & bit_LZCNT) && (xgetbv0() & 6) == 6) return level = 3;
+    return level = 2;
+}
+#else
+int gamelib_cpu_x86_level(void) { return 0; }
+#endif
+
 const char *gamelib_cpu_level(void) {
 #if defined(__x86_64__)
     static const char *level;
     if (!level) {
-        __builtin_cpu_init();
-        level = __builtin_cpu_supports("x86-64-v3") ? "v3" : "v2";
+        level = gamelib_cpu_x86_level() >= 3 ? "v3" : "v2";
         const char *env = getenv("LARECOMP_GAME_CPU");
         if (env && !strcmp(env, "v2")) level = "v2";
     }

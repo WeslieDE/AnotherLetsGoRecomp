@@ -6,7 +6,7 @@
 > history of the original. All credit for the work up to version 0.7.8 goes to raulzrrs and the contributors listed
 > below.
 
-A native Windows port of **Pokémon: Let's Go, Eevee!** and **Let's Go, Pikachu!** (Nintendo Switch), made by
+A native Windows and Linux port of **Pokémon: Let's Go, Eevee!** and **Let's Go, Pikachu!** (Nintendo Switch), made by
 **static recompilation**: the game's ARM64 code is translated into C and compiled for your PC, and a runtime stands in
 for the Switch (system services, NVN graphics on Vulkan, audio, controllers). **It is not an emulator.** Built on
 **[LAS Recomp](https://github.com/peiikai/LASRecomp)** by Peiikai.
@@ -57,7 +57,7 @@ In the game, **F12** opens the same settings, applied at once:
 
 | | |
 |---|---|
-| OS | Windows 10 or 11, 64-bit |
+| OS | Windows 10 or 11, 64-bit; or Linux x86-64 (AppImage, a recent distribution) |
 | CPU | x86-64 with SSE4.2 (Intel Nehalem / AMD Bulldozer or newer); AVX2 (Intel Haswell / AMD Zen or newer) recommended: without it the game code is built for older CPUs and runs slower |
 | GPU | Vulkan 1.3 |
 | RAM | about 4 GB while playing (5.2 GB during the one-time setup) |
@@ -83,6 +83,25 @@ Most tested with *Eevee* 1.0.0; *Pikachu* 1.0.0 less.
 
 Everything stays in that folder (settings, saves, mods). To update, unzip a new release over it. For both games, use
 one folder each.
+
+### Linux (AppImage)
+
+1. Download `AnotherLetsGoRecomp-<version>-x86_64.AppImage` from [Releases](../../releases), make it executable
+   (`chmod +x AnotherLetsGoRecomp-*.AppImage`) and start it.
+2. Steps 3 to 5 as above. The AppImage is read-only, so game files, saves, settings, mods and the recompiled game
+   code go to `~/.local/share/lasrecomp/` (`$XDG_DATA_HOME/lasrecomp`); the log is `lasrecomp.log` there.
+
+FSR 3.1 is Windows-only (AMD ships it as a DLL); on Linux the upscaler is FSR 1. Building the AppImage yourself:
+
+```sh
+python -m venv .venv && .venv/bin/pip install capstone unicorn lz4 pyinstaller
+tools/fetch_zig.sh            # the compiler the launcher builds the game code with
+make gen-helper               # the game code generator (its last step, pe_no_cfg.py, is Windows-only: ignore it)
+tools/build_deps_linux.sh     # an LGPL FFmpeg with just the game's codecs (needs clang, nasm)
+tools/build_appimage.sh       # -> build/dist/AnotherLetsGoRecomp-<version>-x86_64.AppImage
+```
+
+Needs clang, lld, SDL3, shaderc, the Vulkan headers and loader, patchelf.
 
 ## Mods
 
