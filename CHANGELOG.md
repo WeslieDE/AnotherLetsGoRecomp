@@ -6,8 +6,9 @@ The first release of **AnotherLetsGoRecomp**, the hard fork of Let's Go Recomp b
 
 - **Native Linux build**: an AppImage, built on Ubuntu 22.04 so it runs on systems back to glibc 2.35 (Steam Deck,
   Ubuntu LTS). Data goes to `~/.local/share/lasrecomp`. FSR 3.1 stays Windows-only; Linux uses FSR 1.
-- The app is now called AnotherLetsGoRecomp (`AnotherLetsGoRecomp.exe`); your data folder, saves and settings are
-  unchanged.
+- **New look**: the start screen, the in-game menu (F12) and the quit dialog (Esc) are redesigned, with new start
+  screen art and a blue Pokéball icon. The app is now called AnotherLetsGoRecomp (`AnotherLetsGoRecomp.exe`); your data folder,
+  saves and settings are unchanged.
 
 ## 0.7.8 (2026-11-21)
 

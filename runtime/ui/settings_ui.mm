@@ -30,8 +30,57 @@ void ui_pick_language(void) {
 // halftone dots; each setting a white pill with dark text, the one under the cursor yellow with a bobbing arrow at its
 // left and < > around its value; a description box with a rainbow frame. All of it drawn here from shapes and
 // gradients: nothing of the game's.
-const ImVec4 UI_GOLD(0.85f, 0.47f, 0.04f, 1), UI_GREEN_TEXT(0.12f, 0.50f, 0.16f, 1), UI_RED_TEXT(0.80f, 0.16f, 0.12f, 1),
+ImVec4 UI_GOLD(0.85f, 0.47f, 0.04f, 1), UI_GREEN_TEXT(0.12f, 0.50f, 0.16f, 1), UI_RED_TEXT(0.80f, 0.16f, 0.12f, 1),
     UI_TEXT(0.23f, 0.23f, 0.22f, 1), UI_HEADING(0.26f, 0.42f, 0.07f, 1);
+
+bool g_ui_continue;
+void ui_theme_continue(bool on) {
+    g_ui_continue = on;
+    if (on) {
+        UI_GOLD = ImVec4(0.90f, 0.94f, 0.27f, 1), UI_GREEN_TEXT = ImVec4(0.61f, 0.89f, 0.54f, 1);
+        UI_RED_TEXT = ImVec4(1.00f, 0.72f, 0.68f, 1), UI_TEXT = ImVec4(0.96f, 0.96f, 0.91f, 1);
+        UI_HEADING = ImVec4(0.90f, 0.94f, 0.27f, 1);
+    } else {
+        UI_GOLD = ImVec4(0.85f, 0.47f, 0.04f, 1), UI_GREEN_TEXT = ImVec4(0.12f, 0.50f, 0.16f, 1);
+        UI_RED_TEXT = ImVec4(0.80f, 0.16f, 0.12f, 1), UI_TEXT = ImVec4(0.23f, 0.23f, 0.22f, 1);
+        UI_HEADING = ImVec4(0.26f, 0.42f, 0.07f, 1);
+    }
+}
+
+// The start screen's dark look (ui_theme_continue): squarer corners, navy surfaces, the lime accent
+static void style_continue(ImGuiStyle &s) {
+    s.WindowRounding = 14, s.ChildRounding = 14, s.PopupRounding = 10, s.FrameRounding = 6, s.GrabRounding = 9;
+    s.TabRounding = 6, s.ScrollbarRounding = 5;
+    ImVec4 *c = s.Colors;
+    ImVec4 ink(0.063f, 0.086f, 0.141f, 1), panel(0.082f, 0.118f, 0.176f, 1), raised(0.141f, 0.192f, 0.275f, 1),
+        edge(0.275f, 0.333f, 0.439f, 1), accent(0.90f, 0.94f, 0.27f, 1), muted(0.733f, 0.784f, 0.863f, 1);
+    c[ImGuiCol_Text] = UI_TEXT;
+    c[ImGuiCol_TextDisabled] = muted;
+    c[ImGuiCol_WindowBg] = ink;
+    c[ImGuiCol_PopupBg] = ImVec4(panel.x, panel.y, panel.z, 0.98f);
+    c[ImGuiCol_Border] = edge;
+    c[ImGuiCol_FrameBg] = raised;
+    c[ImGuiCol_FrameBgHovered] = c[ImGuiCol_FrameBgActive] = edge;
+    c[ImGuiCol_Button] = raised;
+    c[ImGuiCol_ButtonHovered] = edge;
+    c[ImGuiCol_ButtonActive] = panel;
+    c[ImGuiCol_Header] = raised;
+    c[ImGuiCol_HeaderHovered] = edge;
+    c[ImGuiCol_HeaderActive] = edge;
+    c[ImGuiCol_CheckMark] = c[ImGuiCol_SliderGrab] = c[ImGuiCol_PlotHistogram] = accent;
+    c[ImGuiCol_SliderGrabActive] = ImVec4(1, 1, 0.6f, 1);
+    c[ImGuiCol_Tab] = c[ImGuiCol_TabDimmed] = panel;
+    c[ImGuiCol_TabHovered] = raised;
+    c[ImGuiCol_TabSelected] = c[ImGuiCol_TabDimmedSelected] = raised;
+    c[ImGuiCol_Separator] = c[ImGuiCol_SeparatorHovered] = c[ImGuiCol_SeparatorActive] = edge;
+    c[ImGuiCol_ScrollbarBg] = panel;
+    c[ImGuiCol_ScrollbarGrab] = edge;
+    c[ImGuiCol_ScrollbarGrabHovered] = c[ImGuiCol_ScrollbarGrabActive] = muted;
+    c[ImGuiCol_TableHeaderBg] = raised;
+    c[ImGuiCol_TableBorderStrong] = c[ImGuiCol_TableBorderLight] = edge;
+    c[ImGuiCol_TableRowBgAlt] = ImVec4(1, 1, 1, 0.04f);
+    c[ImGuiCol_TextSelectedBg] = ImVec4(accent.x, accent.y, accent.z, 0.35f);
+}
 
 UiFonts ui_load_fonts(void) {
     ImGuiIO &io = ImGui::GetIO();
@@ -106,6 +155,7 @@ void ui_style(void) {
     c[ImGuiCol_TableRowBgAlt] = ImVec4(1, 1, 1, 0.2f);
     c[ImGuiCol_TextSelectedBg] = ImVec4(0.98f, 0.82f, 0.25f, 0.5f);
     c[ImGuiCol_NavCursor] = ImVec4(0, 0, 0, 0);  // (the focus: the arrow, ui_frame_end, and the yellow row or button)
+    if (g_ui_continue) style_continue(s);
 }
 
 float ui_scale(UiScaler &s, float window_h) {
@@ -155,6 +205,11 @@ static void gear(ImDrawList *dl, ImVec2 c, float r, int teeth, float angle, ImU3
 void ui_backdrop(ImDrawList *dl, ImVec2 a, ImVec2 b, float rounding) {
     float s = ui_px(), t = (float)ImGui::GetTime(), w = b.x - a.x, h = b.y - a.y;
     float r = fminf(rounding, fminf(w, h) * 0.5f);
+    if (g_ui_continue) {  // a navy panel with a thin edge (the start screen's pages)
+        dl->AddRectFilled(a, b, (UI_C_PANEL & ~IM_COL32_A_MASK) | (248u << IM_COL32_A_SHIFT), r);
+        dl->AddRect(a, b, UI_C_EDGE, r, 0, 1.5f * s);
+        return;
+    }
     int v0 = dl->VtxBuffer.Size;
     dl->AddRectFilled(a, b, IM_COL32_WHITE, r);
     shade(dl, v0, [&](ImVec2 p) {
@@ -202,6 +257,11 @@ static ImU32 rainbow(float u, float pastel) {
 
 void ui_info_box(ImDrawList *dl, ImVec2 a, ImVec2 b) {
     float s = ui_px(), r = 24 * s, bw = 6 * s;
+    if (g_ui_continue) {  // a raised navy box with a lime bar at its left
+        dl->AddRectFilled(a, b, UI_C_RAISED, 6 * s);
+        dl->AddRectFilled(a, ImVec2(a.x + 4 * s, b.y), UI_C_ACCENT, 6 * s, ImDrawFlags_RoundCornersLeft);
+        return;
+    }
     dl->AddRectFilled(ImVec2(a.x, a.y + 5 * s), ImVec2(b.x, b.y + 5 * s), IM_COL32(80, 110, 20, 55), r);  // (shadow)
     int v0 = dl->VtxBuffer.Size;
     dl->AddRectFilled(a, b, IM_COL32_WHITE, r);
@@ -219,6 +279,13 @@ void ui_info_box(ImDrawList *dl, ImVec2 a, ImVec2 b) {
 // A white pill, or the cursor's: yellow with a light rim (with the alpha of a disabled row)
 void ui_pill(ImDrawList *dl, ImVec2 a, ImVec2 b, bool hot) {
     float r = (b.y - a.y) * 0.5f, s = ui_px();
+    if (g_ui_continue) {  // a navy bar; the cursor's: darker with a lime frame (ColorSplasherRecomp's menu entries)
+        r = 6 * s;
+        if (!hot) { dl->AddRectFilled(a, b, ImGui::GetColorU32(IM_COL32(36, 49, 70, 225)), r); return; }
+        dl->AddRectFilled(a, b, ImGui::GetColorU32(UI_C_PANEL), r);
+        dl->AddRect(a, b, ImGui::GetColorU32(UI_C_ACCENT), r, 0, 2.5f * s);
+        return;
+    }
     if (!hot) { dl->AddRectFilled(a, b, ImGui::GetColorU32(IM_COL32(255, 255, 255, 240)), r); return; }
     int v0 = dl->VtxBuffer.Size;
     dl->AddRectFilled(a, b, ImGui::GetColorU32(IM_COL32_WHITE), r);
@@ -233,6 +300,11 @@ static void cursor_arrow(ImDrawList *dl, ImVec2 tip, float h) {
     ImVec2 p[4] = {tip, ImVec2(tip.x - w, tip.y - h * 0.5f), ImVec2(tip.x - w * 0.70f, tip.y), ImVec2(tip.x - w, tip.y + h * 0.5f)};
     int v0 = dl->VtxBuffer.Size;
     dl->AddConcavePolyFilled(p, 4, IM_COL32_WHITE);
+    if (g_ui_continue) {  // (lime with an ink outline)
+        shade(dl, v0, [&](ImVec2 q) { return mix(IM_COL32(244, 249, 140, 255), UI_C_ACCENT, (q.y - p[1].y) / h); });
+        dl->AddPolyline(p, 4, UI_C_INK, ImDrawFlags_Closed, h * 0.09f);
+        return;
+    }
     shade(dl, v0, [&](ImVec2 q) { return mix(IM_COL32(255, 255, 255, 255), IM_COL32(196, 198, 204, 255), (q.y - p[1].y) / h); });
     dl->AddPolyline(p, 4, IM_COL32(78, 78, 78, 255), ImDrawFlags_Closed, h * 0.09f);
 }
@@ -278,7 +350,7 @@ void ui_frame_end(void) {
 
 void ui_title(ImFont *title, const char *text) {
     ImGui::PushFont(title);
-    ImGui::TextColored(UI_TEXT, "%s", text);
+    ImGui::TextColored(g_ui_continue ? UI_GOLD : UI_TEXT, "%s", text);
     ImGui::PopFont();
 }
 
@@ -356,7 +428,7 @@ bool ui_button(const char *label, float width) {
     ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
     bool hot = ui_hot(a, b) || ImGui::IsItemActive();
     ui_pill(win->DrawList, a, b, hot);
-    if (!hot) win->DrawList->AddRect(a, b, ImGui::GetColorU32(ImGuiCol_Border), h * 0.5f, 0, 2 * ui_px());  // (a button, not a row)
+    if (!hot) win->DrawList->AddRect(a, b, ImGui::GetColorU32(ImGuiCol_Border), g_ui_continue ? 6 * ui_px() : h * 0.5f, 0, 2 * ui_px());  // (a button, not a row)
     win->DrawList->AddText(ImVec2(a.x + in, a.y + (h - ts.y) * 0.5f), ImGui::GetColorU32(ImGuiCol_Text), label, end);
     return hit;
 }
@@ -397,7 +469,7 @@ bool ui_slider(const char *id, float *v, float lo, float hi, const char *fmt, fl
     ImRect bb(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
     float grab = ImGui::GetStyle().GrabMinSize, x0 = bb.Min.x + 2 + grab * 0.5f, x1 = bb.Max.x - 2 - grab * 0.5f;
     float t = hi > lo ? (*v - lo) / (hi - lo) : 0, kx = x0 + (x1 - x0) * t, cy = bb.GetCenter().y, th = h * 0.18f, kr = h * 0.27f;
-    dl->AddRectFilled(ImVec2(x0 - th * 0.5f, cy - th * 0.5f), ImVec2(x1 + th * 0.5f, cy + th * 0.5f), ImGui::GetColorU32(IM_COL32(222, 232, 190, 255)), th);
+    dl->AddRectFilled(ImVec2(x0 - th * 0.5f, cy - th * 0.5f), ImVec2(x1 + th * 0.5f, cy + th * 0.5f), ImGui::GetColorU32(g_ui_continue ? UI_C_EDGE : IM_COL32(222, 232, 190, 255)), th);
     dl->AddRectFilled(ImVec2(x0 - th * 0.5f, cy - th * 0.5f), ImVec2(kx, cy + th * 0.5f), ImGui::GetColorU32(ImGuiCol_PlotHistogram), th);
     dl->AddCircleFilled(ImVec2(kx, cy), kr, ImGui::GetColorU32(IM_COL32_WHITE));
     dl->AddCircle(ImVec2(kx, cy), kr, ImGui::GetColorU32(ImGui::IsItemActive() ? ImGuiCol_SliderGrabActive : ImGuiCol_PlotHistogram), 0, h * 0.07f);

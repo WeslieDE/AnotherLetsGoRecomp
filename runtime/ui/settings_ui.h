@@ -22,7 +22,21 @@ void ui_style(void);
 struct UiScaler { ImGuiStyle base; float scale = -1; };
 float ui_scale(UiScaler &s, float window_h);
 
-extern const ImVec4 UI_GOLD, UI_GREEN_TEXT, UI_RED_TEXT, UI_TEXT, UI_HEADING;
+extern ImVec4 UI_GOLD, UI_GREEN_TEXT, UI_RED_TEXT, UI_TEXT, UI_HEADING;
+// AnotherLetsGoRecomp's own look (after ColorSplasherRecomp's launcher): dark ink and navy panels, light text, a lime accent,
+// for the start screen and the in-game menus alike (ui_theme_continue(true) before ui_style; false: the game's own look
+// of the original port). Sets the UI_* colours above and what ui_style, the backdrop, the boxes, the pills and the
+// cursor draw.
+extern bool g_ui_continue;
+void ui_theme_continue(bool on);
+// Its colours (as ColorSplasherRecomp's theme.hpp)
+#define UI_C_INK IM_COL32(16, 22, 36, 255)
+#define UI_C_PANEL IM_COL32(21, 30, 45, 255)
+#define UI_C_RAISED IM_COL32(36, 49, 70, 255)
+#define UI_C_EDGE IM_COL32(70, 85, 112, 255)
+#define UI_C_ACCENT IM_COL32(230, 239, 70, 255)
+#define UI_C_TEXT IM_COL32(245, 244, 233, 255)
+#define UI_C_MUTED IM_COL32(187, 200, 220, 255)
 // The lime background with gears, stripes and dots (animated), in a rounded rect / behind the current window (right
 // after its Begin, with ImGuiCol_WindowBg transparent)
 void ui_backdrop(ImDrawList *dl, ImVec2 a, ImVec2 b, float rounding);

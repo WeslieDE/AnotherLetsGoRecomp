@@ -334,7 +334,7 @@ static void mods_section(SDL_Window *win, int inst) {
         ui_tip(tip);
         float th = h * 0.62f, cy = p.y + h * 0.5f, kr = th * 0.5f - 3 * g_scale, kx = g_mod_on[i] ? sx + sw - th * 0.5f : sx + th * 0.5f;
         dl->AddRectFilled(ImVec2(sx, cy - th * 0.5f), ImVec2(sx + sw, cy + th * 0.5f),
-                          g_mod_on[i] ? ImGui::GetColorU32(ImGuiCol_PlotHistogram) : ImGui::GetColorU32(IM_COL32(200, 208, 176, 255)), th * 0.5f);
+                          g_mod_on[i] ? ImGui::GetColorU32(ImGuiCol_PlotHistogram) : ImGui::GetColorU32(UI_C_EDGE), th * 0.5f);
         dl->AddCircleFilled(ImVec2(kx, cy), kr, ImGui::GetColorU32(IM_COL32_WHITE));
         ImGui::SetCursorScreenPos(ImVec2(ax, p.y));
         ImGui::BeginDisabled(i == 0);
@@ -394,7 +394,9 @@ static void window_as_launcher(SDL_Window *win) {
     SDL_SetWindowFullscreen(win, false);
     SDL_Rect usable = {0, 0, 1920, 1040};
     SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(win), &usable);
-    int lh = usable.h * 86 / 100 < 900 ? usable.h * 86 / 100 : 900, lw = lh * 86 / 100;
+    // (16:9, as ColorSplasherRecomp's launcher: the art at the right, the menu at the left)
+    int lh = usable.h * 80 / 100 < 900 ? usable.h * 80 / 100 : 900, lw = lh * 16 / 9;
+    if (lw > usable.w * 92 / 100) lw = usable.w * 92 / 100, lh = lw * 9 / 16;
     SDL_SetWindowBordered(win, false);
     SDL_SetWindowResizable(win, false);
     SDL_SetWindowSize(win, lw, lh);
@@ -438,14 +440,79 @@ static ImTextureID icon_texture(void) {
     return id;
 }
 
+// The start screen's art (docs/launcher/background.png, launcher-background.png beside the exe), its size in *w, *h
+static ImTextureID background_texture(int *w, int *h) {
+    char p[1100];
+    if (!rt_resource("launcher-background.png", "docs/launcher/background.png", p, sizeof p)) return 0;
+    SDL_Surface *s = SDL_LoadPNG(p);
+    if (!s) return 0;
+    SDL_Surface *rgba = SDL_ConvertSurface(s, SDL_PIXELFORMAT_ABGR8888);
+    SDL_DestroySurface(s);
+    if (!rgba) return 0;
+    *w = rgba->w, *h = rgba->h;
+    ImTextureID id = (ImTextureID)vk_imgui_texture_rgba(rgba->pixels, rgba->w, rgba->h);
+    SDL_DestroySurface(rgba);
+    return id;
+}
+
+// The art filling the window (cropped, not stretched), shaded from the left so the menu reads on it; darker behind a page
+static void draw_background(ImDrawList *dl, ImVec2 size, ImTextureID tex, int tw, int th, bool page) {
+    dl->AddRectFilled(ImVec2(0, 0), size, UI_C_INK);
+    if (tex && tw > 0 && th > 0) {
+        float k = fmaxf(size.x / tw, size.y / th), w = tw * k, h = th * k;
+        ImVec2 a((size.x - w) * 0.5f, (size.y - h) * 0.5f);
+        dl->AddImage(tex, a, ImVec2(a.x + w, a.y + h));
+    }
+    // ColorSplasherRecomp's left-weighted shade: ink at 252 / 236 / 150 / 18 of 255 at 0 / 42 / 72 / 100 % of 82 % of the width
+    static const float stop[4] = {0, 0.42f, 0.72f, 1}, alpha[4] = {252, 236, 150, 18};
+    float span = size.x * 0.82f;
+    for (int i = 0; i < 3; i++) {
+        ImU32 c0 = (UI_C_INK & ~IM_COL32_A_MASK) | ((ImU32)alpha[i] << IM_COL32_A_SHIFT);
+        ImU32 c1 = (UI_C_INK & ~IM_COL32_A_MASK) | ((ImU32)alpha[i + 1] << IM_COL32_A_SHIFT);
+        dl->AddRectFilledMultiColor(ImVec2(span * stop[i], 0), ImVec2(span * stop[i + 1], size.y), c0, c1, c1, c0);
+    }
+    if (page) dl->AddRectFilled(ImVec2(0, 0), size, (UI_C_INK & ~IM_COL32_A_MASK) | (100u << IM_COL32_A_SHIFT));
+}
+
+// A main menu entry: big capitals on nothing; the cursor's lime on a navy bar with a lime frame
+static bool menu_entry(const char *id, const char *text, ImFont *font, float size, float w, float u) {
+    float pad_x = 14 * u, pad_y = 5 * u, h = size * 1.05f + pad_y * 2;
+    bool hit = ImGui::InvisibleButton(id, ImVec2(w, h));
+    ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+    bool disabled = (GImGui->CurrentItemFlags & ImGuiItemFlags_Disabled) != 0, hot = ui_hot(a, b);
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    if (hot) {
+        dl->AddRectFilled(a, b, UI_C_PANEL, 3 * u);
+        dl->AddRect(a, b, disabled ? UI_C_EDGE : UI_C_ACCENT, 3 * u, 0, 2 * u);
+    }
+    ImU32 col = disabled ? IM_COL32(187, 200, 220, 120) : hot ? UI_C_ACCENT : UI_C_TEXT;
+    float ty = a.y + (h - size * 1.05f) * 0.5f;
+    dl->AddText(font, size, ImVec2(a.x + pad_x, ty), col, text);
+    return hit;
+}
+
+// A page's tab in the panel's tab bar: muted text, the current one lime on navy with a lime line under it
+static bool tab_entry(const char *text, bool current, float u) {
+    ImVec2 ts = ImGui::CalcTextSize(text);
+    float px = 16 * u, py = 10 * u;
+    bool hit = ImGui::InvisibleButton(text, ImVec2(ts.x + px * 2, ts.y + py * 2));
+    ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+    bool hot = ui_hot(a, b);
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    if (current) dl->AddRectFilled(a, b, UI_C_RAISED, 6 * u, ImDrawFlags_RoundCornersTop);
+    if (current || hot) dl->AddRectFilled(ImVec2(a.x, b.y - 3 * u), b, current ? UI_C_ACCENT : UI_C_TEXT);
+    dl->AddText(ImVec2(a.x + px, a.y + py), current ? UI_C_ACCENT : hot ? UI_C_TEXT : UI_C_MUTED, text);
+    return hit;
+}
+
 // A window button in the top right corner (minimize: a line, close: an X), drawn so no font is needed
 static bool window_button(const char *id, bool close, float size) {
     ImVec2 p = ImGui::GetCursorScreenPos();
     bool hit = ImGui::InvisibleButton(id, ImVec2(size, size));
     ImDrawList *dl = ImGui::GetWindowDrawList();
     if (ImGui::IsItemHovered())
-        dl->AddRectFilled(p, ImVec2(p.x + size, p.y + size), close ? IM_COL32(196, 43, 28, 255) : IM_COL32(255, 255, 255, 150), size * 0.2f);
-    ImU32 col = close && ImGui::IsItemHovered() ? IM_COL32(255, 255, 255, 255) : IM_COL32(60, 62, 56, 255);
+        dl->AddRectFilled(p, ImVec2(p.x + size, p.y + size), close ? IM_COL32(196, 43, 28, 255) : IM_COL32(255, 255, 255, 40), size * 0.2f);
+    ImU32 col = close && ImGui::IsItemHovered() ? IM_COL32(255, 255, 255, 255) : IM_COL32(245, 244, 233, 220);
     float m = size * 0.34f, t = size * 0.06f > 1 ? size * 0.06f : 1;
     if (close) {
         dl->AddLine(ImVec2(p.x + m, p.y + m), ImVec2(p.x + size - m, p.y + size - m), col, t);
@@ -471,11 +538,15 @@ extern "C" void launcher_lg_run(const char *root) {
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
     io.IniFilename = NULL;
     UiFonts fonts = ui_load_fonts();
+    ui_theme_continue(true);  // (AnotherLetsGoRecomp's own look, the in-game menus' too)
     ui_style();
     UiScaler scaler;
     ImGui_ImplSDL3_InitForVulkan(win);
     vk_imgui_backend_init();
     ImTextureID icon = icon_texture();
+    (void)icon;
+    int bg_w = 0, bg_h = 0;
+    ImTextureID bg_tex = background_texture(&bg_w, &bg_h);
 
     static const char *const res_en[] = {"Automatic", "720p", "1080p", "1440p", "4K"};
     static const char *const res_pt[] = {"Automática", "720p", "1080p", "1440p", "4K"};
@@ -490,12 +561,12 @@ extern "C" void launcher_lg_run(const char *root) {
     const char *keys_test = getenv("LARECOMP_LAUNCHER_KEYS");
     enum { TAB_GAME, TAB_GRAPHICS, TAB_IMAGE, TAB_CONTROLS, TAB_MODS, NTABS };
     int tab = getenv("LARECOMP_LAUNCHER_TAB") ? atoi(getenv("LARECOMP_LAUNCHER_TAB")) : keys_test ? TAB_CONTROLS : TAB_GAME;
+    bool home = !getenv("LARECOMP_LAUNCHER_TAB") && !keys_test;  // the main menu, or a page (tab)
+    int focus_home = 1, focus_page = home ? 0 : 1;  // (the keyboard / controller cursor put on an entry once)
     if (keys_test && atoi(keys_test) > 0) bind_capture_begin(BIND_DEV_KEY, atoi(keys_test));
     if (getenv("LARECOMP_SETUP_DIR")) setup_start(getenv("LARECOMP_SETUP_DIR"));
     if (getenv("LARECOMP_MOD_INSTALL")) mod_install_start(getenv("LARECOMP_MOD_INSTALL"));
-    static const float bg[4] = {0.86f, 0.93f, 0.47f, 1};  // (the F12 menu's look: ui_backdrop over it)
-    const ImVec4 side_bg(1, 1, 1, 0.55f), gold(0.98f, 0.82f, 0.22f, 1), gold_hover(1.0f, 0.88f, 0.38f, 1),
-        gold_text(0.23f, 0.18f, 0.03f, 1);
+    static const float bg[4] = {0.063f, 0.086f, 0.141f, 1};  // (ink, under the art)
 
     while (!play) {
         menu_apply_window_requests(win);
@@ -546,7 +617,7 @@ extern "C" void launcher_lg_run(const char *root) {
         ImGui_ImplVulkan_NewFrame();
         ImGui_ImplSDL3_NewFrame();
         // (the launcher is narrow: its fonts a little smaller than the F12 menu's at the same height)
-        g_scale = ui_scale(scaler, io.DisplaySize.y * 0.86f);
+        g_scale = ui_scale(scaler, io.DisplaySize.y * 0.92f);
         ImGui::NewFrame();
         float s = g_scale;
         bool known = !setup_ready() || game_build("extracted/exefs") != GAME_BUILD_OTHER;
@@ -554,143 +625,178 @@ extern "C" void launcher_lg_run(const char *root) {
                              "Por enquanto só no Eevee 1.0.0 ou 1.0.2, ou no Pikachu 1.0.0.");
         const char *names[NTABS] = {T("Game", "Jogo"), T("Graphics", "Gráficos"), T("Image and sound", "Imagem e som"),
                                     T("Controls", "Controles"), "Mods"};
-        ui_tabs_begin(&tab, NTABS);  // (L1 / R1 on a controller: the page before / after)
+        if (!home) ui_tabs_begin(&tab, NTABS);  // (L1 / R1 on a controller: the page before / after)
+        // Esc / B: back to the main menu (not while a list is open; a key being bound takes the press itself)
+        if (!home && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId) &&
+            (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)))
+            home = true, focus_home = 2 + tab;
 
+        float u = io.DisplaySize.y / 720.0f;  // (sizes below as ColorSplasherRecomp's, for a 720 px tall window)
         ImGui::SetNextWindowPos(ImVec2(0, 0), ImGuiCond_Always);
         ImGui::SetNextWindowSize(io.DisplaySize, ImGuiCond_Always);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
-        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(bg[0], bg[1], bg[2], 1));
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0, 0, 0, 0));
         ImGui::Begin("##launcher", NULL, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
                                              ImGuiWindowFlags_NoBringToFrontOnFocus);
         ImGui::PopStyleColor();
         ImGui::PopStyleVar(2);
-        ui_window_backdrop();
-        float pad = 22 * s, side_w = 270 * s;
-        g_drag_h = 70 * s, g_buttons_w = 120 * s;
+        draw_background(ImGui::GetWindowDrawList(), io.DisplaySize, bg_tex, bg_w, bg_h, !home);
+        g_drag_h = 40 * u, g_buttons_w = 90 * u;
+        {   // the window's buttons in the top right corner, above everything (outside the strip that drags the window)
+            ImVec2 back = ImGui::GetCursorScreenPos();
+            float bsz = 30 * u, gap = 6 * u, x = io.DisplaySize.x - 12 * u - bsz * 2 - gap, y = 6 * u;
+            ImGui::SetCursorScreenPos(ImVec2(x, y));
+            if (window_button("##min", false, bsz)) SDL_MinimizeWindow(win);
+            ImGui::SetCursorScreenPos(ImVec2(x + bsz + gap, y));
+            if (window_button("##close", true, bsz)) exit(0);
+            ImGui::SetCursorScreenPos(back);
+        }
 
-        // ---- the sidebar: the icon and the name, the pages, Play
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, side_bg);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad, pad));
-        ImGui::BeginChild("##side", ImVec2(side_w, 0), ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened,
-                          ImGuiWindowFlags_NoScrollbar);
-        {
-            {   // the icon and the name in two lines beside it, both centred on one height (Baloo's lines are tall:
-                // the two are drawn closer than its line height)
-                ImGui::PushFont(fonts.title);
-                float fs = ImGui::GetFontSize(), step = fs * 0.78f, block = fs * 1.75f;
-                ImVec2 p = ImGui::GetCursorScreenPos();
-                ImDrawList *dl = ImGui::GetWindowDrawList();
-                if (icon) dl->AddImage(icon, p, ImVec2(p.x + block, p.y + block));
-                float tx = p.x + block + 12 * s, ty = p.y + (block - step - fs) * 0.5f;
-                dl->AddText(ImGui::GetFont(), fs, ImVec2(tx, ty), ImGui::GetColorU32(UI_GOLD), "Let's Go");
-                dl->AddText(ImGui::GetFont(), fs, ImVec2(tx, ty + step), ImGui::GetColorU32(UI_GOLD), "Recomp");
-                ImGui::PopFont();
-                ImGui::Dummy(ImVec2(side_w - pad * 2, block));
-            }
-            ImGui::TextDisabled("v" RT_APP_VERSION);
-            ImGui::Spacing();
-            // the pages: pills as tall as the rows, the current one yellow, a white one under the cursor; the names on
-            // the rows' text inset
-            float row_h = ImGui::GetFrameHeight(), in = ui_inset();
-            for (int t = 0; t < NTABS; t++) {
-                ImVec2 a = ImGui::GetCursorScreenPos(), b(a.x + ImGui::GetContentRegionAvail().x, a.y + row_h);
-                ImGui::PushID(t);
-                if (ImGui::InvisibleButton("##nav", ImVec2(b.x - a.x, row_h))) tab = t;
-                ImGui::PopID();
-                ImDrawList *dl = ImGui::GetWindowDrawList();
-                bool hot = ui_hot(a, b);
-                if (tab == t || hot) ui_pill(dl, a, b, tab == t);
-                ImVec2 ts = ImGui::CalcTextSize(names[t]);
-                dl->AddText(ImVec2(a.x + in, a.y + (row_h - ts.y) * 0.5f), ImGui::GetColorU32(ImGuiCol_Text), names[t]);
-            }
-            float play_h = 64 * s;
-            ImGui::SetCursorPosY(fmaxf(ImGui::GetCursorPosY(), ImGui::GetWindowHeight() - pad - play_h));
-            ImGui::PushStyleColor(ImGuiCol_Button, gold);
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, gold_hover);
-            ImGui::PushStyleColor(ImGuiCol_ButtonActive, gold_hover);
-            ImGui::PushStyleColor(ImGuiCol_Text, gold_text);
-            ImGui::PushFont(fonts.title);
-            ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0);
+        if (home) {
+            // ---- the main menu: the name, the entries, the state of the game files; the fork and version at the foot
+            ImDrawList *dl = ImGui::GetWindowDrawList();
+            float x0 = 64 * u, menu_w = 420 * u, title = 54 * u, entry = 29 * u;
+            ImFont *tf = fonts.title;
+            float y = io.DisplaySize.y * 0.14f;
+            float w1 = tf->CalcTextSizeA(title, FLT_MAX, 0, "LetsGo").x;
+            dl->AddText(tf, title, ImVec2(x0 + 14 * u, y), UI_C_ACCENT, "LetsGo");
+            dl->AddText(tf, title, ImVec2(x0 + 14 * u + w1, y), UI_C_TEXT, "Continue");
+            y += title * 1.15f;
+            dl->AddText(fonts.body, 19 * u, ImVec2(x0 + 14 * u, y), UI_C_MUTED,
+                        T("Pokémon: Let's Go, Pikachu! and Eevee!, natively on PC", "Pokémon: Let's Go, Pikachu! e Eevee!, nativo no PC"));
+            y += 19 * u + 26 * u;
+            ImGui::SetCursorScreenPos(ImVec2(x0, y));
+            ImGui::BeginGroup();
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 2 * u));
+            const char *up[NTABS] = {T("GAME", "JOGO"), T("GRAPHICS", "GRÁFICOS"), T("IMAGE & SOUND", "IMAGEM E SOM"),
+                                     T("CONTROLS", "CONTROLES"), "MODS"};
+            // focus_home: 1 Play (or Game while it can't be played), 2 + n the page n's entry (back from it)
             ImGui::BeginDisabled(!ready);
-            if (frame == 0 && ready) ImGui::SetKeyboardFocusHere();
-            if (ImGui::Button(T("Play", "Jogar"), ImVec2(-FLT_MIN, play_h))) play = true;
+            if (focus_home == 1 && ready) ImGui::SetKeyboardFocusHere();
+            if (menu_entry("##play", T("PLAY", "JOGAR"), tf, entry, menu_w, u)) play = true;
             ImGui::EndDisabled();
-            ImGui::PopStyleVar();
-            ImGui::PopFont();
-            ImGui::PopStyleColor(4);
             if (!ready && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                ImGui::SetTooltip("%s", T("Set up the game files first (Game page).", "Configure os arquivos do jogo antes (página Jogo)."));
-        }
-        ImGui::EndChild();
-        ImGui::PopStyleVar();
-        ImGui::PopStyleColor();
-
-        // ---- the page
-        ImGui::SameLine(0, 0);
-        float cpad = 24 * s;  // (the content's sides: room for the cursor's arrow at the rows' left end)
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(cpad, pad));
-        ImGui::BeginChild("##content", ImVec2(0, 0), ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened,
-                          ImGuiWindowFlags_NoScrollbar);
-        {
-            ui_title(fonts.title, names[tab]);
-            {   // the window's buttons in its top right corner, side by side on one line (placed, not flowed after the title)
-                ImVec2 back = ImGui::GetCursorScreenPos(), wp = ImGui::GetWindowPos();
-                float bsz = 40 * s, gap = 6 * s, x = wp.x + ImGui::GetWindowWidth() - cpad - bsz * 2 - gap, y = wp.y + pad * 0.6f;
-                ImGui::SetCursorScreenPos(ImVec2(x, y));
-                if (window_button("##min", false, bsz)) SDL_MinimizeWindow(win);
-                ImGui::SetCursorScreenPos(ImVec2(x + bsz + gap, y));
-                if (window_button("##close", true, bsz)) exit(0);
-                ImGui::SetCursorScreenPos(back);
+                ImGui::SetTooltip("%s", T("Set up the game files first (GAME).", "Configure os arquivos do jogo antes (JOGO)."));
+            for (int t = 0; t < NTABS; t++) {
+                ImGui::PushID(t);
+                if (focus_home == 2 + t || (focus_home == 1 && !ready && t == TAB_GAME)) ImGui::SetKeyboardFocusHere();
+                if (menu_entry("##page", up[t], tf, entry, menu_w, u)) home = false, tab = t, focus_page = 1;
+                ImGui::PopID();
             }
-            ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 16 * s - ImGui::GetStyle().ItemSpacing.y);  // (16 px to the page)
-            ui_page_begin("##page", ImVec2(0, 0));
-            if (tab == TAB_GAME) {
-                game_files_section(win);
-                ui_heading(T("Options", "Opções"));
-                // A / B and X / Y by the layout's positions (runtime/hle/bindings.c bind_set_layout)
-                const char *ol[] = {T("Wild battles (experimental)", "Batalhas selvagens (experimental)"),
-                                    T("Skip controller selection", "Pular a escolha do controle"), T("Controller layout", "Layout do controle")};
-                float ox = ui_label_x(ol, 3);
-                ImGui::BeginDisabled(!known);
-                ui_toggle("##wild", ol[0], ox, &wildb);
-                ui_tip(!known ? only : T("Touching a wild Pokémon starts a classic battle instead of going straight to the capture. "
-                                         "Its CATCH button throws one Poké Ball, with better odds the weaker the Pokémon is.",
-                                         "Encostar num Pokémon selvagem começa uma batalha clássica em vez de ir direto para a captura. "
-                                         "O botão de captura (CATCH) joga uma Poké Bola, com mais chance quanto mais fraco o Pokémon estiver."));
-                ui_toggle("##skipc", ol[1], ox, &skipc);
-                ui_tip(!known ? only : T("The game starts at the Game Freak logo, with your controller already chosen, instead of asking for a button press first.",
-                                         "O jogo começa no logo da Game Freak, com o seu controle já escolhido, em vez de pedir antes que se aperte um botão."));
-                ImGui::EndDisabled();
-                const char *lay[] = {"Nintendo", "Xbox", T("Nintendo, A / B swapped", "Nintendo, A / B trocados")};
-                int lv = bind_layout();
-                ui_row(ol[2], ox);
-                if (ui_combo("##padlayout", &lv, lay, 3)) bind_set_layout(lv);
-                ui_tip(T("Which controller buttons are A / B and X / Y. Nintendo: A right, B bottom. Xbox: A bottom, B right, as the letters on an Xbox controller. "
-                         "Nintendo, A / B swapped: A bottom, B right, X and Y where Nintendo has them (for button prompt mods made that way). The button prompts follow.",
-                         "Quais botões do controle são A / B e X / Y. Nintendo: A à direita, B embaixo. Xbox: A embaixo, B à direita, como as letras de um controle de Xbox. "
-                         "Nintendo, A / B trocados: A embaixo, B à direita, X e Y onde a Nintendo os põe (para mods de ícones feitos assim). Os ícones dos botões acompanham."));
-            } else if (tab == TAB_GRAPHICS) {
-                const char *extra[] = {T("Resolution", "Resolução"), T("Fullscreen", "Tela cheia")};
-                float x = ui_graphics_x(extra, 2);
-                ui_row(extra[0], x);
-                ui_combo("##res", &res, g_pt ? res_pt : res_en, 5);
-                ui_toggle("##full", extra[1], x, &full);
-                ui_tip(T("When the game starts.", "Ao começar o jogo."));
-                ui_group_gap();
-                ui_page_graphics(x, known);
-                ui2x_section(ready, &ui2x_on);
-            } else if (tab == TAB_IMAGE) {
-                ui_page_image_sound();
-            } else if (tab == TAB_CONTROLS) {
-                keys_section();
+            if (menu_entry("##quit", T("QUIT", "SAIR"), tf, entry, menu_w, u)) exit(0);
+            focus_home = 0;
+            ImGui::PopStyleVar();
+            ImGui::Dummy(ImVec2(0, 14 * u));
+            // the game files: being set up (with the progress), ready, or still to choose
+            ImGui::Indent(14 * u);
+            ImGui::PushTextWrapPos(x0 + menu_w + 70 * u);
+            if (setup_running()) {
+                ImGui::TextDisabled("%s", T("Setting up the game files (only once, 10-30 minutes)...",
+                                            "Configurando os arquivos do jogo (só uma vez, 10 a 30 minutos)..."));
+                ImGui::SetNextItemWidth(menu_w - 14 * u);
+                ImGui::ProgressBar(setup_progress(), ImVec2(menu_w - 14 * u, 8 * u), "");
+            } else if (ready) {
+                const char *name = game_name("extracted/exefs");
+                ImGui::TextColored(UI_GREEN_TEXT, g_pt ? "Pokémon: Let's Go, %s! - pronto para jogar" : "Pokémon: Let's Go, %s! - ready to play",
+                                   name ? name : "Eevee");
             } else {
-                mods_section(win, inst);
+                ImGui::TextDisabled("%s", T("No game files yet. Open GAME and select the folder with your extracted game (exefs and romfs).",
+                                            "Nenhum arquivo do jogo ainda. Abra JOGO e selecione a pasta com o seu jogo extraído (exefs e romfs)."));
             }
-            ui_page_end();
+            ImGui::PopTextWrapPos();
+            ImGui::Unindent(14 * u);
+            ImGui::EndGroup();
+            // the foot: the fork's note at the left, the version on an ink plate at the right
+            float fy = io.DisplaySize.y - 24 * u, fs = 16 * u;
+            const char *fork = T("Hard fork of Let's Go Recomp by raulzrrs", "Hard fork do Let's Go Recomp de raulzrrs");
+            dl->AddText(fonts.body, fs, ImVec2(x0 + 14 * u, fy - fs), UI_C_MUTED, fork);
+            char ver[96];
+            snprintf(ver, sizeof ver, "%s " RT_APP_VERSION " · AnotherLetsGoRecomp", T("Version", "Versão"));
+            ImVec2 vs = fonts.body->CalcTextSizeA(fs, FLT_MAX, 0, ver);
+            ImVec2 vb(io.DisplaySize.x - 36 * u, fy + 9 * u), va(vb.x - vs.x - 28 * u, fy - fs - 9 * u);
+            dl->AddRectFilled(va, vb, UI_C_INK, 5 * u);
+            dl->AddText(fonts.body, fs, ImVec2(va.x + 14 * u, va.y + 9 * u), UI_C_MUTED, ver);
+        } else {
+            // ---- a page: a navy panel with its title, Back, the pages' tabs and the page itself
+            float mx = 28 * u, top = 48 * u, bottom = 20 * u, pw = fminf(io.DisplaySize.x - mx * 2, 1180 * u);
+            ImVec2 pa((io.DisplaySize.x - pw) * 0.5f, top), pb(pa.x + pw, io.DisplaySize.y - bottom);
+            ImGui::GetWindowDrawList()->AddRectFilled(pa, pb, (UI_C_PANEL & ~IM_COL32_A_MASK) | (246u << IM_COL32_A_SHIFT), 14 * u);
+            float ix = 28 * u, iy = 22 * u;
+            ImGui::SetCursorScreenPos(ImVec2(pa.x + ix, pa.y + iy));
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+            ImGui::BeginChild("##panel", ImVec2(pw - ix * 2, pb.y - pa.y - iy * 2), ImGuiChildFlags_NavFlattened,
+                              ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoBackground);
+            ImGui::PopStyleVar();
+            {
+                ui_title(fonts.title, names[tab]);
+                ImVec2 after = ImGui::GetCursorScreenPos();
+                const char *back_l = T("Back", "Voltar");
+                float bw = ImGui::CalcTextSize(back_l).x + ImGui::GetStyle().FramePadding.x * 2;
+                ImGui::SetCursorScreenPos(ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - bw, ImGui::GetWindowPos().y + 4 * u));
+                if (ImGui::Button(back_l)) home = true, focus_home = 2 + tab;
+                ImGui::SetItemTooltip("%s", T("Back to the main menu (Esc)", "Voltar ao menu principal (Esc)"));
+                ImGui::SetCursorScreenPos(after);
+                // the tabs, on a line under them
+                ImVec2 ta = ImGui::GetCursorScreenPos();
+                ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(2 * u, 0));
+                for (int t = 0; t < NTABS; t++) {
+                    if (t) ImGui::SameLine();
+                    if (focus_page && t == tab) ImGui::SetKeyboardFocusHere();
+                    if (tab_entry(names[t], t == tab, u)) tab = t;
+                }
+                focus_page = 0;
+                ImGui::PopStyleVar();
+                float ly = ImGui::GetItemRectMax().y;
+                ImGui::GetWindowDrawList()->AddLine(ImVec2(ta.x, ly), ImVec2(ta.x + ImGui::GetWindowWidth(), ly), UI_C_EDGE, 1 * u);
+                ImGui::Dummy(ImVec2(0, 14 * u));
+                ui_page_begin("##page", ImVec2(0, 0));
+                if (tab == TAB_GAME) {
+                    game_files_section(win);
+                    ui_heading(T("Options", "Opções"));
+                    // A / B and X / Y by the layout's positions (runtime/hle/bindings.c bind_set_layout)
+                    const char *ol[] = {T("Wild battles (experimental)", "Batalhas selvagens (experimental)"),
+                                        T("Skip controller selection", "Pular a escolha do controle"), T("Controller layout", "Layout do controle")};
+                    float ox = ui_label_x(ol, 3);
+                    ImGui::BeginDisabled(!known);
+                    ui_toggle("##wild", ol[0], ox, &wildb);
+                    ui_tip(!known ? only : T("Touching a wild Pokémon starts a classic battle instead of going straight to the capture. "
+                                             "Its CATCH button throws one Poké Ball, with better odds the weaker the Pokémon is.",
+                                             "Encostar num Pokémon selvagem começa uma batalha clássica em vez de ir direto para a captura. "
+                                             "O botão de captura (CATCH) joga uma Poké Bola, com mais chance quanto mais fraco o Pokémon estiver."));
+                    ui_toggle("##skipc", ol[1], ox, &skipc);
+                    ui_tip(!known ? only : T("The game starts at the Game Freak logo, with your controller already chosen, instead of asking for a button press first.",
+                                             "O jogo começa no logo da Game Freak, com o seu controle já escolhido, em vez de pedir antes que se aperte um botão."));
+                    ImGui::EndDisabled();
+                    const char *lay[] = {"Nintendo", "Xbox", T("Nintendo, A / B swapped", "Nintendo, A / B trocados")};
+                    int lv = bind_layout();
+                    ui_row(ol[2], ox);
+                    if (ui_combo("##padlayout", &lv, lay, 3)) bind_set_layout(lv);
+                    ui_tip(T("Which controller buttons are A / B and X / Y. Nintendo: A right, B bottom. Xbox: A bottom, B right, as the letters on an Xbox controller. "
+                             "Nintendo, A / B swapped: A bottom, B right, X and Y where Nintendo has them (for button prompt mods made that way). The button prompts follow.",
+                             "Quais botões do controle são A / B e X / Y. Nintendo: A à direita, B embaixo. Xbox: A embaixo, B à direita, como as letras de um controle de Xbox. "
+                             "Nintendo, A / B trocados: A embaixo, B à direita, X e Y onde a Nintendo os põe (para mods de ícones feitos assim). Os ícones dos botões acompanham."));
+                } else if (tab == TAB_GRAPHICS) {
+                    const char *extra[] = {T("Resolution", "Resolução"), T("Fullscreen", "Tela cheia")};
+                    float x = ui_graphics_x(extra, 2);
+                    ui_row(extra[0], x);
+                    ui_combo("##res", &res, g_pt ? res_pt : res_en, 5);
+                    ui_toggle("##full", extra[1], x, &full);
+                    ui_tip(T("When the game starts.", "Ao começar o jogo."));
+                    ui_group_gap();
+                    ui_page_graphics(x, known);
+                    ui2x_section(ready, &ui2x_on);
+                } else if (tab == TAB_IMAGE) {
+                    ui_page_image_sound();
+                } else if (tab == TAB_CONTROLS) {
+                    keys_section();
+                } else {
+                    mods_section(win, inst);
+                }
+                ui_page_end();
+            }
+            ImGui::EndChild();
         }
-        ImGui::EndChild();
-        ImGui::PopStyleVar();
         ImGui::End();
 
         ui_frame_end();

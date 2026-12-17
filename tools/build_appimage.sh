@@ -30,6 +30,7 @@ cp -R build/zig "$APP/zig"
 cp runtime/cpu.h runtime/simd.h runtime/simd_fp.h runtime/gamelib.h tools/gamelib_entry.c runtime/hle/hle_symbols.txt \
    "$APP/gamelib-src/"
 cp docs/icon/icon_1024.png "$APP/icon.png"
+cp docs/launcher/background.png "$APP/launcher-background.png"  # (the start screen's art)
 cp third_party/fonts/Baloo2/Baloo2-SemiBold.ttf "$APP/"
 cp third_party/fonts/Baloo2/OFL.txt "$APP/Baloo2-OFL.txt"
 cp LICENSE "$APP/LICENSE.txt"

@@ -294,6 +294,7 @@ static void init(void) {
     io.IniFilename = NULL;
     UiFonts f = ui_load_fonts();
     g_font = f.body, g_font_big = f.big, g_menu_font = f.title;
+    ui_theme_continue(true);  // (the start screen's look)
     ui_style();
     g_ui_tips_in_box = true;  // (the settings show the descriptions in their box)
     vk_imgui_backend_init();
@@ -329,7 +330,7 @@ RT_ON_RESET(menu_reset) {
 }
 
 static void keyboard_draw(ImGuiIO &io, float scale) {
-    ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32(0, 0, 0, 120));
+    ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32(16, 22, 36, 160));
     float w = fminf(io.DisplaySize.x * 0.9f, 1100 * scale);
     ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(ImVec2(w, 0), ImGuiCond_Always);
@@ -387,9 +388,17 @@ extern "C" int menu_keyboard_run(const char *initial, int max_len, char *out, in
     return ok;
 }
 
+// The last button's lime frame under the mouse or the keyboard / controller cursor (the start screen's look)
+static void accent_frame(void) {
+    bool nav = ImGui::IsItemFocused() && GImGui->NavCursorVisible;
+    if (!ImGui::IsItemHovered() && !nav) return;
+    ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), UI_C_ACCENT,
+                                        ImGui::GetStyle().FrameRounding, 0, 2.5f * ImGui::GetIO().FontGlobalScale);
+}
+
 // "Close the game?" - Não has the focus first (Enter / A by reflex keeps playing); B / Esc answer Não.
 static void quit_draw(ImGuiIO &io, float scale) {
-    ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32(0, 0, 0, 110));
+    ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32(16, 22, 36, 150));  // (ink over the game)
     ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     ImGui::PushStyleColor(ImGuiCol_WindowBg, 0);
     ImGui::Begin("##quit", NULL, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
@@ -411,9 +420,13 @@ static void quit_draw(ImGuiIO &io, float scale) {
         q.type = SDL_EVENT_QUIT;
         SDL_PushEvent(&q);
     }
+    accent_frame();
     ImGui::SameLine();
     bool no = ImGui::Button(M("No", "Não", "Нет"), ImVec2(bw, 0));
-    if (ImGui::Button(M("Settings (F12)", "Configurações (F12)", "Настройки (F12)"), ImVec2(w, 0))) {
+    accent_frame();
+    bool cfg = ImGui::Button(M("Settings (F12)", "Configurações (F12)", "Настройки (F12)"), ImVec2(w, 0));
+    accent_frame();
+    if (cfg) {
         focus_no = false;
         set_cfg(true);  // (closes the question: the way in from a controller)
     } else if (no || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false) || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
@@ -460,7 +473,7 @@ static void cfg_draw(ImGuiIO &io, float scale) {
     // (small: scale is already half the window's - menu_render; the margin a fortieth of the window's height)
     float margin = roundf(io.DisplaySize.y * 0.025f);
     if (!g_cfg_small) {
-        ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32(0, 0, 0, 70));
+        ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32(16, 22, 36, 110));
         ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     } else {
         ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x - margin, io.DisplaySize.y - margin), ImGuiCond_Always, ImVec2(1, 1));
@@ -492,7 +505,7 @@ static void cfg_draw(ImGuiIO &io, float scale) {
         float x = wp.x + ws.x - st.WindowPadding.x - total, y = (t0.y + t1.y) * 0.5f;
         auto shoulder = [&](float cx, const char *k) {  // L / R: a dark rounded chip
             ImVec2 a(cx, y - fh * 0.36f), b(cx + chip, y + fh * 0.36f), ks = ImGui::CalcTextSize(k);
-            dl->AddRectFilled(a, b, IM_COL32(70, 76, 66, 255), fh * 0.2f);
+            dl->AddRectFilled(a, b, UI_C_EDGE, fh * 0.2f);
             dl->AddText(ImVec2(cx + (chip - ks.x) * 0.5f, y - ks.y * 0.5f), IM_COL32(255, 255, 255, 255), k);
         };
         shoulder(x, "L");
@@ -548,13 +561,14 @@ static void cfg_draw(ImGuiIO &io, float scale) {
         g_cfg_small = !g_cfg_small;
     {
         ImVec2 a(wp.x, wp.y + ws.y - strip), b(wp.x + ws.x, wp.y + ws.y);
-        dl->AddRectFilled(a, b, IM_COL32(255, 255, 255, 245), st.WindowRounding, ImDrawFlags_RoundCornersBottom);
+        dl->AddRectFilled(a, b, UI_C_INK, st.WindowRounding, ImDrawFlags_RoundCornersBottom);
+        dl->AddLine(a, ImVec2(b.x, a.y), UI_C_EDGE, 1.5f * scale);
         float y = (a.y + b.y) * 0.5f, x = b.x - st.WindowPadding.x, sp = fh * 0.7f;
         bool pad = g_last_pad.load();
         const char *l_close = M("Close", "Fechar", "Закрыть"), *l_tab = M("Tabs", "Abas", "Вкладки");
         char k_close[48];
         snprintf(k_close, sizeof k_close, pad ? "B" : "Esc / %s", SDL_GetScancodeName(cfg_key()));
-        ImU32 orange = IM_COL32(240, 160, 36, 255), grey = IM_COL32(70, 76, 66, 255);
+        ImU32 orange = IM_COL32(240, 160, 36, 255), grey = UI_C_EDGE;
         float wc = prompt(dl, 0, 0, k_close, orange, l_close, false);
         x -= wc;
         prompt(dl, x, y, k_close, pad ? orange : grey, l_close, true);
