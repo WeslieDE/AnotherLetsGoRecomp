@@ -1,0 +1,126 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "AnotherLetsGoRecomp",
+  "repo": "WeslieDE/AnotherLetsGoRecomp",
+  "inputs": [
+    {
+      "id": "game",
+      "role": "game",
+      "label": "Your extracted Pokémon: Let's Go, Pikachu! or Let's Go, Eevee! (the folder with exefs and romfs, or romfs.bin)",
+      "help": "Extract it from your own copy: Ryujinx (right-click the game, Extract Data: ExeFS and RomFS) or hactool with your Switch's keys. Any version works.",
+      "formats": [{ "type": "folder" }],
+      "check": { "ids": ["010003F003A34000", "0100187003A36000"] }
+    }
+  ],
+  "start": {
+    "program": ["AnotherLetsGoRecomp.exe", "AnotherLetsGoRecomp-Linux-x86_64.AppImage", "AppRun"],
+    "args": ["--play"]
+  },
+  "prepare": {
+    "program": ["AnotherLetsGoRecomp.exe", "AnotherLetsGoRecomp-Linux-x86_64.AppImage", "AppRun"],
+    "args": ["--prepare", "--game={input:game}"],
+    "label": "Setting up your game files and building the game code",
+    "done": ["{data}/extracted/setup.done", "{data}/extracted/romfs.bin"],
+    "keeps_copy": true
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "ini",
+      "file": [{ "path": "{data}/larecomp.ini" }]
+    }
+  ],
+  "settings": [
+    {
+      "id": "fullscreen",
+      "label": "Fullscreen",
+      "group": "Video",
+      "choices": [
+        { "label": "Off", "set": { "fullscreen": "0" } },
+        { "label": "On", "set": { "fullscreen": "1" } }
+      ],
+      "defaults": { "fullscreen": "0" }
+    },
+    {
+      "id": "fps",
+      "label": "Frame Rate",
+      "group": "Video",
+      "help": "The world at 60 or 120 fps; menus, battles and captures stay at 30. Only on Pikachu 1.0.0 and Eevee 1.0.0 / 1.0.2.",
+      "choices": [
+        { "label": "30 fps (console)", "set": { "fps": "30" } },
+        { "label": "60 fps", "set": { "fps": "60" } },
+        { "label": "120 fps (experimental)", "set": { "fps": "120" } }
+      ],
+      "defaults": { "fps": "30" }
+    },
+    {
+      "id": "aa",
+      "label": "Anti-Aliasing",
+      "group": "Video",
+      "help": "Smooths jagged edges. SMAA is light, TAA smoother but softer.",
+      "choices": [
+        { "label": "Off", "set": { "smaa": "0", "aa": "off" } },
+        { "label": "SMAA", "set": { "smaa": "1", "aa": "smaa" } },
+        { "label": "TAA", "set": { "smaa": "1", "aa": "taa" } }
+      ],
+      "defaults": { "smaa": "1", "aa": "smaa" }
+    },
+    {
+      "id": "show_fps",
+      "label": "Show FPS",
+      "group": "Video",
+      "choices": [
+        { "label": "Off", "set": { "show_fps": "0" } },
+        { "label": "On", "set": { "show_fps": "1" } }
+      ],
+      "defaults": { "show_fps": "0" }
+    },
+    {
+      "id": "volume",
+      "label": "Volume",
+      "group": "Sound",
+      "slider": { "key": "volume", "min": 0, "max": 1, "step": 0.05, "format": "%.2f" },
+      "defaults": { "volume": "1.00" }
+    },
+    {
+      "id": "skip_controller",
+      "label": "Skip Controller Selection",
+      "group": "Game",
+      "help": "Starts at the Game Freak logo instead of the controller screen. Only on the 1.0.0 / 1.0.2 builds.",
+      "choices": [
+        { "label": "Off", "set": { "skip_controller": "0" } },
+        { "label": "On", "set": { "skip_controller": "1" } }
+      ],
+      "defaults": { "skip_controller": "0" }
+    },
+    {
+      "id": "wild_battle",
+      "label": "Wild Battles (experimental)",
+      "group": "Game",
+      "help": "Touching a wild Pokémon starts a classic battle instead of the catch. Only on the 1.0.0 / 1.0.2 builds.",
+      "advanced": true,
+      "choices": [
+        { "label": "Off", "set": { "wild_battle": "0" } },
+        { "label": "On", "set": { "wild_battle": "1" } }
+      ],
+      "defaults": { "wild_battle": "0" }
+    }
+  ],
+  "saves": ["{data}/save", "{data}/save-pikachu", "{data}/larecomp.ini"],
+  "folders": {
+    "game": [{ "path": "{data}/extracted" }],
+    "logs": [{ "path": "{data}" }],
+    "mods": [{ "path": "{data}/mods" }],
+    "cache": [{ "path": "{data}/cache" }]
+  },
+  "actions": [
+    { "id": "mods", "label": "Open Mods Folder", "open": "mods" },
+    { "id": "logs", "label": "Open Log Folder", "open": "logs" },
+    { "id": "cache", "label": "Clear Shader Cache", "clear": "cache" }
+  ],
+  "system": {
+    "windows": { "version": "10", "graphics": { "vulkan": "1.3" } },
+    "linux": { "glibc": "2.35", "graphics": { "vulkan": "1.3" } }
+  }
+}

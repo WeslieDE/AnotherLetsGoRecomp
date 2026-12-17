@@ -86,8 +86,9 @@ void rt_paths_init(void) {
         if (s) *s = 0;
     }
     char root[1024];
-    const char *env = getenv("LARECOMP_DATA_ROOT");
+    const char *env = getenv("LARECOMP_DATA_ROOT"), *rl = getenv("RECOMPLAUNCHER_DATA");
     if (env && *env) snprintf(root, sizeof root, "%s", env);
+    else if (rl && *rl) snprintf(root, sizeof root, "%s", rl);  // RecompLauncher's {data}: wins over the rest
     else if (is_dir("extracted")) snprintf(root, sizeof root, "%s", g_start), g_dev = true;  // dev / portable: as before
     else if (snprintf(root, sizeof root, "%s/../extracted", g_exe_dir), is_dir(root))  // exe in build/ or build/jogo/,
         snprintf(root, sizeof root, "%s/..", g_exe_dir), g_dev = true;               // started by double-click: the
@@ -143,7 +144,8 @@ bool rt_resource(const char *name, const char *dev_rel, char *out, size_t n) {
 // What the setup (runtime/ui/launcher.mm) creates in extracted/, plus what older versions' extraction and manual
 // extractions left there (never read at run time).
 static const char *const GAME_FILES[] = {"exefs", "romfs", "romfs.bin", GAMELIB_NAME, GAMELIB_NAME ".id", ".gamebuild",
-                                         ".extract", "extract.log", "xci_secure", "nso_raw", "update_pfs", ".DS_Store"};
+                                         ".extract", "extract.log", "xci_secure", "nso_raw", "update_pfs", ".DS_Store",
+                                         "setup.done"};
 
 // game_dir must be <data root>/extracted, a real folder (a dev worktree's symlinked extracted/ is refused)
 static bool game_dir_ok(const char *game_dir) {

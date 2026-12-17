@@ -56,8 +56,8 @@ Commits are written in **English** and follow [Conventional Commits](https://www
 
 ## Releases
 
-`.github/workflows/release.yml` builds the Windows zip (MSYS2 UCRT64) and the Linux AppImage (in an Ubuntu
-22.04 container, so it runs on systems back to glibc 2.35), and publishes them:
+`.github/workflows/release.yml` builds the Windows zip (MSYS2 UCRT64) and the Linux AppImage and tarball (in an
+Ubuntu 22.04 container, so they run on systems back to glibc 2.35), each with `recomplauncher.json`, and publishes them:
 
 1. Set `RT_APP_VERSION` in `runtime/paths.h` and add a `## <version> (<date>)` section to `CHANGELOG.md` (it becomes
    the release notes).

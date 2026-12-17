@@ -3,7 +3,7 @@
 // Data root: everything the app writes or the user brings - extracted/ (game files), mods/ (translations), save/,
 // cache/ (shaders / pipelines), fonts/ (optional), larecomp.ini. rt_paths_init() picks it and makes it the
 // working directory, so the rest of the runtime opens those by their relative names. In order:
-//   1. LARECOMP_DATA_ROOT (tests, scratch installs)
+//   1. LARECOMP_DATA_ROOT (tests, scratch installs), then RECOMPLAUNCHER_DATA (RecompLauncher's {data} folder)
 //   2. dev / portable mode: the starting directory already has extracted/ (a source checkout: `./build/lasrecomp
 //      extracted`, the test scripts) - used as is
 //   3. macOS: ~/Library/Application Support/com.peiikai.lasrecomp (the .app bundle itself is never written to)

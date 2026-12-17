@@ -1,5 +1,5 @@
-# Builds the Windows zip and the Linux AppImage, and publishes them as a GitHub release.
-#   - a tag v<version> (git tag v0.8.0 && git push origin v0.8.0): build both, then a release with the two files;
+# Builds the Windows zip and the Linux AppImage + tarball, and publishes them as a GitHub release.
+#   - a tag v<version> (git tag v0.8.0 && git push origin v0.8.0): build both, then a release with the three files;
 #     a tag with a dash (v0.8.0-beta1) is a pre-release. The tag must match RT_APP_VERSION in runtime/paths.h.
 #   - Actions -> Release -> Run workflow: build both, files as workflow artifacts only (no release).
 # Release notes: the CHANGELOG.md section of that version (## <version> ...).
@@ -67,12 +67,14 @@ jobs:
           .venv/bin/pip install -q capstone unicorn lz4 pyinstaller
           make gen-helper
           tools/fetch_zig.sh
-      - name: AppImage
+      - name: AppImage and tarball
         run: tools/build_appimage.sh
       - uses: actions/upload-artifact@v4
         with:
           name: linux
-          path: build/dist/AnotherLetsGoRecomp-*-x86_64.AppImage
+          path: |
+            build/dist/AnotherLetsGoRecomp-*-Linux-x86_64.AppImage
+            build/dist/AnotherLetsGoRecomp-*-Linux-x86_64.tar.xz
           if-no-files-found: error
 
   windows:
@@ -115,7 +117,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: windows
-          path: build/dist/AnotherLetsGoRecomp-*-windows.zip
+          path: build/dist/AnotherLetsGoRecomp-*-Windows-x64.zip
           if-no-files-found: error
 
   release:

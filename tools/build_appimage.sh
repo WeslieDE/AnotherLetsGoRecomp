@@ -1,5 +1,6 @@
 #!/bin/bash
-# The Linux release as an AppImage: build/dist/AnotherLetsGoRecomp-<version>-x86_64.AppImage. The counterpart of `make dist`:
+# The Linux release as an AppImage: build/dist/AnotherLetsGoRecomp-<version>-Linux-x86_64.AppImage
+# and the same folder as AnotherLetsGoRecomp-<version>-Linux-x86_64.tar.xz (RecompLauncher plays both unpacked). The counterpart of `make dist`:
 # the runtime (no game code), the frozen generator (make gen-helper), zig (tools/fetch_zig.sh) and gamelib-src/, so the
 # start screen builds the game code on the player's machine (runtime/gamebuild.c). Data (game files, saves, settings,
 # the built game code) go to $XDG_DATA_HOME/lasrecomp (~/.local/share/lasrecomp), the AppImage being read-only
@@ -13,7 +14,8 @@ B=build/linux-release
 DEPS=$PWD/build/deps-linux
 APPDIR=build/appimage/AnotherLetsGoRecomp.AppDir
 APP=$APPDIR/usr/lib/AnotherLetsGoRecomp
-OUT=build/dist/AnotherLetsGoRecomp-$VERSION-x86_64.AppImage
+OUT=build/dist/AnotherLetsGoRecomp-$VERSION-Linux-x86_64.AppImage
+TAR=build/dist/AnotherLetsGoRecomp-$VERSION-Linux-x86_64.tar.xz
 
 [ -f "$DEPS/lib/libavcodec.so" ] || { echo "tools/build_deps_linux.sh first (LGPL FFmpeg)"; exit 1; }
 [ -x build/helper/lasgen/lasgen ] || { echo "make gen-helper first (the game code generator)"; exit 1; }
@@ -75,12 +77,15 @@ magick docs/icon/icon_1024.png -resize 256x256 "$APPDIR/usr/share/icons/hicolor/
     || cp docs/icon/icon_1024.png "$APPDIR/usr/share/icons/hicolor/256x256/apps/AnotherLetsGoRecomp.png"
 cp "$APPDIR/usr/share/icons/hicolor/256x256/apps/AnotherLetsGoRecomp.png" "$APPDIR/AnotherLetsGoRecomp.png"
 ln -sf AnotherLetsGoRecomp.png "$APPDIR/.DirIcon"
+cp recomplauncher.json "$APPDIR/"  # (RecompLauncher reads /recomplauncher.json from the AppImage)
 
 AIT=build/appimagetool-x86_64.AppImage
 [ -x $AIT ] || { curl -fsSL -o $AIT.part \
     https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage && \
     mv $AIT.part $AIT && chmod +x $AIT; }
 mkdir -p build/dist
-rm -f "$OUT"
+rm -f "$OUT" "$TAR"
 APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 $AIT --no-appstream "$APPDIR" "$OUT"
+tar -C "$APPDIR" -cJf "$TAR" .  # (the same folder: AppRun at the top)
 echo "$OUT ($(du -h "$OUT" | cut -f1))"
+echo "$TAR ($(du -h "$TAR" | cut -f1))"

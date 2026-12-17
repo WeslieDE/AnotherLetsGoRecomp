@@ -1,5 +1,7 @@
 # AnotherLetsGoRecomp
 
+<a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 > [!NOTE]
 > **This is a hard fork of [Let's Go Recomp](https://github.com/raulzrrs/letsgo-recomp) by raulzrrs.** The original
 > author appears to be inactive and the project no longer maintained, so development continues here, with the full
@@ -74,7 +76,7 @@ Most tested with *Eevee* 1.0.0; *Pikachu* 1.0.0 less.
 
 ## How to play
 
-1. Download `AnotherLetsGoRecomp-<version>-windows.zip` from [Releases](../../releases) and unzip it into a folder you can
+1. Download `AnotherLetsGoRecomp-<version>-Windows-x64.zip` from [Releases](../../releases) and unzip it into a folder you can
    write to.
 2. Open **`AnotherLetsGoRecomp.exe`** (if Windows warns, **More info** → **Run anyway**).
 3. On the **Game** page, click **Select game folder...** and pick the folder with `exefs` and `romfs`.
@@ -86,7 +88,7 @@ one folder each.
 
 ### Linux (AppImage)
 
-1. Download `AnotherLetsGoRecomp-<version>-x86_64.AppImage` from [Releases](../../releases), make it executable
+1. Download `AnotherLetsGoRecomp-<version>-Linux-x86_64.AppImage` from [Releases](../../releases), make it executable
    (`chmod +x AnotherLetsGoRecomp-*.AppImage`) and start it.
 2. Steps 3 to 5 as above. The AppImage is read-only, so game files, saves, settings, mods and the recompiled game
    code go to `~/.local/share/lasrecomp/` (`$XDG_DATA_HOME/lasrecomp`); the log is `lasrecomp.log` there.
@@ -98,10 +100,18 @@ python -m venv .venv && .venv/bin/pip install capstone unicorn lz4 pyinstaller
 tools/fetch_zig.sh            # the compiler the launcher builds the game code with
 make gen-helper               # the game code generator (its last step, pe_no_cfg.py, is Windows-only: ignore it)
 tools/build_deps_linux.sh     # an LGPL FFmpeg with just the game's codecs (needs clang, nasm)
-tools/build_appimage.sh       # -> build/dist/AnotherLetsGoRecomp-<version>-x86_64.AppImage
+tools/build_appimage.sh       # -> build/dist/AnotherLetsGoRecomp-<version>-Linux-x86_64.AppImage
 ```
 
 Needs clang, lld, SDL3, shaderc, the Vulkan headers and loader, patchelf.
+
+### RecompLauncher
+
+[RecompLauncher](https://recomplauncher.com) installs and updates AnotherLetsGoRecomp from the releases and sets it up for
+you: point it at your extracted game folder, it checks the game, copies the files and builds the game code (the same
+setup as the start screen, run as `AnotherLetsGoRecomp --prepare --game=<folder>`), then Play starts straight into the game.
+The main settings are on the game's page. Under the launcher everything (game files, saves, settings, mods, cache, the
+log) goes into the game's `recompdata` folder, which the launcher backs up and moves with the game.
 
 ## Mods
 

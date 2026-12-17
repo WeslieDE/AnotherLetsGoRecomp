@@ -154,14 +154,26 @@ void plat_thread_realtime(uint64_t period_ns) {
 // exe, and a fatal error shows a message box (plat_fatal_notice) instead of vanishing. Processes started by this one
 // (the start screen re-executing itself for the game) append to the same log.
 static char g_log_path[MAX_PATH];
+bool g_plat_keep_stdout;
 
 static void log_to_file_without_console(void) {
-    if (GetStdHandle(STD_ERROR_HANDLE) && GetStdHandle(STD_ERROR_HANDLE) != INVALID_HANDLE_VALUE) return;  // console / pipe
+    // (RecompLauncher: always a log file in its data folder, which it shows and sends with a crash report)
+    const char *rl = getenv("RECOMPLAUNCHER_DATA");
+    bool launcher = rl && *rl && strlen(rl) < MAX_PATH - 32;
+    if (!launcher && GetStdHandle(STD_ERROR_HANDLE) && GetStdHandle(STD_ERROR_HANDLE) != INVALID_HANDLE_VALUE)
+        return;  // console / pipe
     char exe[MAX_PATH];
-    DWORD n = GetModuleFileNameA(NULL, exe, sizeof exe);
-    if (!n || n >= sizeof exe) return;
-    char *slash = strrchr(exe, '\\');
-    if (slash) slash[1] = 0;
+    if (launcher) {
+        snprintf(exe, sizeof exe, "%s", rl);
+        size_t len = strlen(exe);
+        if (len && exe[len - 1] != '\\' && exe[len - 1] != '/') snprintf(exe + len, sizeof exe - len, "\\");
+        CreateDirectoryA(rl, NULL);
+    } else {
+        DWORD n = GetModuleFileNameA(NULL, exe, sizeof exe);
+        if (!n || n >= sizeof exe) return;
+        char *slash = strrchr(exe, '\\');
+        if (slash) slash[1] = 0;
+    }
     snprintf(g_log_path, sizeof g_log_path, "%slasrecomp.log", exe);
     bool append = getenv("LASRECOMP_LOG_APPEND") != NULL;
     if (!append) {
@@ -174,7 +186,7 @@ static void log_to_file_without_console(void) {
     }
     if (!freopen(g_log_path, append ? "ab" : "wb", stderr)) { g_log_path[0] = 0; return; }
     setvbuf(stderr, NULL, _IONBF, 0);
-    _dup2(_fileno(stderr), _fileno(stdout));
+    if (!g_plat_keep_stdout) _dup2(_fileno(stderr), _fileno(stdout));
     _putenv("LASRECOMP_LOG_APPEND=1");
 }
 

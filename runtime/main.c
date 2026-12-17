@@ -3,10 +3,12 @@
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #include "gamelib.h"
 #include "gamesetup.h"
 #include "paths.h"
+#include "platform.h"
 #include "settings.h"
 #include "hle.h"
 #include "kernel.h"
@@ -162,7 +164,90 @@ static void boot(const char *root) {
     kernel_run_main(t, t->handle, 0, init_fn, fini_fn);  // nn::init::Start(thread_handle, args_region, init, fini)
 }
 
+// ---- RecompLauncher's setup step (recomplauncher.json "prepare"): `--prepare [--game=<folder>]`, no window. Sets the
+// game up from the player's extracted folder into <data root>/extracted and builds the game code, like the start
+// screen's setup (runtime/gamesetup.c), printing "progress <0..1> <text>" lines on stdout. Without --game it rebuilds
+// from the files a setup kept there (a new release). Exit 0: ready; a wrong folder: "wrong-input game <why>", exit 2.
+static int prepare_fail(int code, const char *input, const char *why) {
+    if (input) printf("wrong-input %s %s\n", input, why);
+    else printf("%s\n", why);
+    fflush(stdout);
+    return code;
+}
+
+static int prepare_main(const char *game) {
+    setvbuf(stdout, NULL, _IOLBF, 0);
+    printf("progress 0 Checking your game files\n");
+    fflush(stdout);
+    if (game && *game) {
+        struct stat st;
+        if (stat(game, &st) != 0 || !S_ISDIR(st.st_mode))
+            return prepare_fail(2, "game", "Pick the folder with your extracted game (exefs and romfs inside).");
+        if (setup_done_from(game)) return printf("progress 1 Already built\n"), fflush(stdout), 0;
+        setup_start(game);
+    } else if (setup_done()) {
+        return printf("progress 1 Already built\n"), fflush(stdout), 0;
+    } else if (setup_needs_build() || setup_ready()) {
+        setup_start(NULL);
+    } else {
+        return prepare_fail(2, NULL, "No game files are set up yet. Pick your extracted game folder (exefs and romfs).");
+    }
+    static const char *const step[] = {
+        [SETUP_LOOKING] = "Looking for the game files",  [SETUP_COPYING] = "Copying the game files",
+        [SETUP_IMAGE] = "Building the game data image",  [SETUP_READING] = "Translating the game code",
+        [SETUP_COMPILING] = "Compiling the game code",   [SETUP_FINISHING] = "Linking the game code",
+    };
+    int last_state = -1, last_pct = -1;
+    uint64_t last_print = 0;
+    SDL_Delay(50);
+    while (setup_running()) {
+        int state = setup_state(), pct = (int)(setup_progress() * 100);
+        uint64_t now = SDL_GetTicks();
+        if (state != last_state || pct != last_pct || now - last_print > 60000) {
+            const char *text = state >= 0 && state < (int)(sizeof step / sizeof *step) && step[state] ? step[state] : "Working";
+            printf("progress %.2f %s\n", pct / 100.0, text);
+            fflush(stdout);
+            last_state = state, last_pct = pct, last_print = now;
+        }
+        SDL_Delay(250);
+    }
+    switch (setup_state()) {
+    case SETUP_DONE:
+        printf("progress 1 Ready to play\n");
+        fflush(stdout);
+        return 0;
+    case SETUP_FAIL_NOT_FOUND:
+        return prepare_fail(2, "game", "No exefs (main, main.npdm) and romfs found in that folder. Pick the folder you "
+                                       "extracted your game to, with exefs and romfs (or romfs.bin) inside.");
+    case SETUP_FAIL_PACKAGE:
+        return prepare_fail(2, "game", "That folder has an .xci or .nsp, not extracted files. Extract exefs and romfs "
+                                       "first (Ryujinx: Extract Data, or hactool with your own keys) and pick that folder.");
+    case SETUP_FAIL_VERSION:
+        return prepare_fail(2, "game", "This isn't Pokemon: Let's Go, Pikachu! or Let's Go, Eevee! (main.npdm has "
+                                       "another program id).");
+    case SETUP_FAIL_IMAGE:
+        return prepare_fail(2, "game", "The game data (romfs) can't be read: it's cut short or in another format. "
+                                       "Extract it again.");
+    case SETUP_FAIL_COPY:
+        return prepare_fail(3, NULL, "Copying the game files failed. Is the drive full? Free some space and set up again.");
+    case SETUP_FAIL_TOOLS:
+        return prepare_fail(4, NULL, "This copy of " RT_APP_NAME " is missing its build tools (lasgen, zig). Reinstall it.");
+    default:
+        printf("The game code didn't build. The details are in lasrecomp.log in the game's data folder.\n");
+        fflush(stdout);
+        return 5;
+    }
+}
+
 int main(int argc, char **argv) {
+    const char *prepare_game = NULL;
+    bool prepare = false;
+    for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--prepare")) prepare = true;
+        else if (!strncmp(argv[i], "--game=", 7)) prepare_game = argv[i] + 7;
+        else if (!strcmp(argv[i], "--game") && i + 1 < argc) prepare_game = argv[++i];
+    }
+    g_plat_keep_stdout = prepare;  // (the log file takes stderr only: stdout is the progress lines)
     plat_init();
 #ifdef _WIN32
     setvbuf(stderr, NULL, _IONBF, 0);  // the Windows CRT treats _IOLBF as full buffering
@@ -172,7 +257,16 @@ int main(int argc, char **argv) {
     const char *root = "extracted";  // (in the data root)
     bool skip_launcher = getenv("LARECOMP_NO_LAUNCHER") || getenv("LARECOMP_INPUT");  // tests boot straight in
     static char arg_root[1024];
+    if (prepare) {
+        static char game_abs[4096];
+        if (prepare_game && *prepare_game && realpath(prepare_game, game_abs)) prepare_game = game_abs;  // (before the chdir)
+        rt_paths_init();
+        int code = prepare_main(prepare_game);
+        fflush(stderr);
+        exit(code);
+    }
     for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--game")) { i++; continue; }  // (RecompLauncher: --game is --prepare's only)
         if (!strcmp(argv[i], "--play")) skip_launcher = true;
         else if (argv[i][0] != '-' && !realpath(argv[i], arg_root)) root = argv[i];  // (relative to where we started)
         else if (argv[i][0] != '-') root = arg_root;

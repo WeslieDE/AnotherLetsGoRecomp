@@ -4,7 +4,7 @@
 #   make gen           translate your own game files (extracted/exefs) into generated/
 #   make -j20          build/lasrecomp.exe (runtime) and build/lasgame.dll (the game code)
 #   make jogo          a copy to play while build/ is rebuilt (build/jogo/)
-#   make dist          the release zip (build/dist/AnotherLetsGoRecomp-<version>-windows.zip): needs make deps-windows,
+#   make dist          the release zip (build/dist/AnotherLetsGoRecomp-<version>-Windows-x64.zip): needs make deps-windows,
 #                      make gen-helper and tools/fetch_zig.sh first
 UNAME := $(shell uname -s)
 comma := ,
@@ -195,7 +195,7 @@ $(B)/rt/platform/windows_rc.o: runtime/platform/windows.rc docs/icon/icon.ico ru
 	@mkdir -p $(dir $@)
 	$(WINDRES) -I docs/icon -I runtime/platform -O coff $< -o $@
 
-# Windows release: build/dist/AnotherLetsGoRecomp-<version>-windows.zip, top folder "AnotherLetsGoRecomp/": AnotherLetsGoRecomp.exe, the
+# Windows release: build/dist/AnotherLetsGoRecomp-<version>-Windows-x64.zip, top folder "AnotherLetsGoRecomp/": AnotherLetsGoRecomp.exe, the
 # DLLs it loads (runs without MSYS2) and what its start screen builds the game code with on the player's machine
 # (runtime/gamebuild.c): the frozen generator (make gen-helper), zig (tools/fetch_zig.sh slimmed by tools/zig_slim.sh:
 # its runtime built ahead of time), gamelib-src/ and the exe's import library. No game code, no game files. The exe is
@@ -229,11 +229,12 @@ dist:
 	cp LICENSE "$(DIST)/LICENSE.txt"
 	cp LICENSE-LASRecomp "$(DIST)/LICENSE-LASRecomp.txt"
 	cp docs/release-README.txt "$(DIST)/README.txt"
+	cp recomplauncher.json "$(DIST)/"  # (RecompLauncher: next to the exe)
 	PATH="$(CURDIR)/build/deps-win/bin:$$PATH" ldd $(WIN_B)/AnotherLetsGoRecomp.exe | awk '(/ucrt64/ || /deps-win/) && !/vulkan-1/ {print $$3}' | sort -u | \
 	    xargs -I{} cp -u {} "$(DIST)/"
 	! ls "$(DIST)" | grep -iE 'x264|x265|xvid|postproc'  # (no GPL codec libraries in the release)
-	cd build/dist && zip -qr "AnotherLetsGoRecomp-$(VERSION)-windows.zip" AnotherLetsGoRecomp
-	@echo "build/dist/AnotherLetsGoRecomp-$(VERSION)-windows.zip"
+	cd build/dist && zip -qr "AnotherLetsGoRecomp-$(VERSION)-Windows-x64.zip" AnotherLetsGoRecomp
+	@echo "build/dist/AnotherLetsGoRecomp-$(VERSION)-Windows-x64.zip"
 
 # The game code generator as a standalone helper, so players need no Python (tools/lasgen.spec): build/helper/lasgen/,
 # shipped as lasgen/ next to the exe. The start screen's setup runs it on the player's own game files.

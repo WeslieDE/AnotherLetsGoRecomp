@@ -4,11 +4,22 @@
 
 The first release of **AnotherLetsGoRecomp**, the hard fork of Let's Go Recomp by raulzrrs (inactive), with its full history.
 
-- **Native Linux build**: an AppImage, built on Ubuntu 22.04 so it runs on systems back to glibc 2.35 (Steam Deck,
-  Ubuntu LTS). Data goes to `~/.local/share/lasrecomp`. FSR 3.1 stays Windows-only; Linux uses FSR 1.
+- **Native Linux build**: an AppImage (and the same folder as a `.tar.xz`), built on Ubuntu 22.04 so it runs on
+  systems back to glibc 2.35 (Steam Deck, Ubuntu LTS). Data goes to `~/.local/share/lasrecomp`. FSR 3.1 stays
+  Windows-only; Linux uses FSR 1.
 - **New look**: the start screen, the in-game menu (F12) and the quit dialog (Esc) are redesigned, with new start
   screen art and a blue Pokéball icon. The app is now called AnotherLetsGoRecomp (`AnotherLetsGoRecomp.exe`); your data folder,
   saves and settings are unchanged.
+- **Works with [RecompLauncher](https://recomplauncher.com)**: `recomplauncher.json` in the release (next to the exe
+  and inside the AppImage), so the launcher sets the game up from your extracted folder, shows the main settings on the
+  game's page and starts it straight into the game. New, only used by the launcher: `--prepare [--game=<folder>]` sets
+  up and builds the game without a window, printing `progress` lines; `RECOMPLAUNCHER_DATA` moves everything (game
+  files, saves, settings, mods, cache, log) into the launcher's folder for the game. Started on its own, nothing
+  changes: your files stay in `~/.local/share/lasrecomp` (Linux) or next to the exe (Windows). A copy set up through the
+  launcher starts with its own saves there; to keep playing an existing save, copy `save` / `save-pikachu` into the
+  game's `recompdata` folder.
+- Release files now name their system: `AnotherLetsGoRecomp-<version>-Windows-x64.zip`,
+  `AnotherLetsGoRecomp-<version>-Linux-x86_64.AppImage`, and the same Linux folder as a `.tar.xz`.
 
 ## 0.7.8 (2026-11-21)
 

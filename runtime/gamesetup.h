@@ -41,6 +41,10 @@ enum { GAME_BUILD_OTHER, GAME_BUILD_EEVEE_100, GAME_BUILD_PIKACHU_100, GAME_BUIL
 int game_build(const char *exefs);
 // Its version ("1.0.0", "1.0.2"...: the builds known by their build id; "1.0.0" otherwise), told to the game (am).
 const char *game_version(const char *exefs);
+// Set up and finished (setup.done written last, for RecompLauncher's prepare step: runtime/main.c).
+bool setup_done(void);
+// Set up and finished from the copy in that folder, unchanged since, by this version of the app.
+bool setup_done_from(const char *folder);
 // Starts a setup from the picked folder (NULL: only rebuild the game code from files set up already).
 void setup_start(const char *folder);
 int setup_state(void);         // SETUP_*

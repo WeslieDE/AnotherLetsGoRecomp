@@ -41,6 +41,9 @@ void plat_thread_realtime(uint64_t period_ns);  // periodic timing thread (vsync
 
 // ---- process
 void plat_init(void);                                // first thing in main()
+// Set before plat_init: the log file takes stderr only, stdout stays what the caller gave (the --prepare step's
+// progress lines for RecompLauncher).
+extern bool g_plat_keep_stdout;
 bool plat_exe_path(char *buf, size_t size);
 void plat_exec(char *const argv[]);  // replace the process (NULL = same command line); returns only on failure
 #if defined(_WIN32) || defined(__linux__)

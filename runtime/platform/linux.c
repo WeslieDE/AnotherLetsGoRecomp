@@ -79,13 +79,17 @@ void plat_thread_realtime(uint64_t period_ns) {
 // (runtime/paths.h; rt_paths_init runs later, so the same rule is applied here). Processes started by this one (the
 // start screen re-executing itself for the game) append to the same log.
 static char g_log_path[1024];
+bool g_plat_keep_stdout;
 
 static void log_to_file_without_terminal(void) {
-    if (isatty(STDERR_FILENO)) return;
+    // (RecompLauncher: always a log file in its data folder, which it shows and sends with a crash report)
+    const char *rl = getenv("RECOMPLAUNCHER_DATA");
+    if (isatty(STDERR_FILENO) && !(rl && *rl)) return;
     char dir[900];
     const char *env = getenv("LARECOMP_DATA_ROOT"), *xdg = getenv("XDG_DATA_HOME"), *home = getenv("HOME");
     struct stat st;
     if (env && *env) snprintf(dir, sizeof dir, "%s", env);
+    else if (rl && *rl) snprintf(dir, sizeof dir, "%s", rl);
     else if (stat("extracted", &st) == 0 && S_ISDIR(st.st_mode)) return;  // dev mode: wherever stderr goes already
     else if (xdg && *xdg == '/') snprintf(dir, sizeof dir, "%s/lasrecomp", xdg);
     else snprintf(dir, sizeof dir, "%s/.local/share/lasrecomp", home && *home ? home : "/tmp");
@@ -101,7 +105,7 @@ static void log_to_file_without_terminal(void) {
         rename(g_log_path, prev);
     }
     if (!freopen(g_log_path, append ? "a" : "w", stderr)) { g_log_path[0] = 0; return; }
-    dup2(STDERR_FILENO, STDOUT_FILENO);
+    if (!g_plat_keep_stdout) dup2(STDERR_FILENO, STDOUT_FILENO);
     setenv("LASRECOMP_LOG_APPEND", "1", 1);
 }
 
