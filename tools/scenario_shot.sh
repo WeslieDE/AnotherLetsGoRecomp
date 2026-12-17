@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# scenario_shot.sh <name> [ini lines...]: a scripted run of an installed game (release layout: LetsGoRecomp.exe,
+# scenario_shot.sh <name> [ini lines...]: a scripted run of an installed game (release layout: AnotherLetsGoRecomp.exe,
 # extracted/, save-pikachu/) to Pallet Town in turbo, with a copy of the save (the player's own is never touched) and a
 # settings file of its own (the player's larecomp.ini is never touched). Frame ~1150 on: gameplay.
 #
-# env: GAME=<the game's folder> (default /d/LetsGoRecomp/LetsGoRecomp), OUT=<results> (default build/scenario),
+# env: GAME=<the game's folder> (default /d/AnotherLetsGoRecomp/AnotherLetsGoRecomp), OUT=<results> (default build/scenario),
 #      INPUT_EXTRA=",<frame>:<BUTTON>:<frames>,..." more input (STICK_RIGHT, STICK_DOWN, A, X...),
 #      SHOTS=<frame>,... game images (default 1600), LAST=<frame> window image and exit (default 1610),
 #      any other LARECOMP_* (LARECOMP_MV_DUMP, LARECOMP_SSAO_DUMP, LARECOMP_GPUPROF_AT...) passes through.
@@ -13,7 +13,7 @@
 # Note: run it on its own (not chained after make in the same command: the environment was lost that way), and it
 # opens a game window on the desktop for some seconds - do not close it.
 set -u
-GAME=${GAME:-/d/LetsGoRecomp/LetsGoRecomp}
+GAME=${GAME:-/d/AnotherLetsGoRecomp/AnotherLetsGoRecomp}
 OUT=${OUT:-$(pwd)/build/scenario}
 name=$1; shift
 mkdir -p "$OUT"
@@ -35,7 +35,7 @@ EOF
 for kv in "$@"; do echo "$kv" >> "$OUT/$name.ini"; done
 LARECOMP_FPS=0 LARECOMP_SETTINGS="$OUT/$name.ini" LARECOMP_INPUT="400:A:6,500:A:6,1150:A:6,1300:A:6${INPUT_EXTRA:-}" \
     LARECOMP_NO_USER_INPUT=1 LARECOMP_SAVE_DIR="$OUT/save" LARECOMP_NO_AUDIO=1 LARECOMP_SHOT_AT="${SHOTS:-1600}" \
-    LARECOMP_WINDOW_SHOT="${LAST:-1610}" LARECOMP_EXIT_AFTER_SHOT=1 timeout 300 ./LetsGoRecomp.exe extracted --play > "$OUT/$name.log" 2>&1
+    LARECOMP_WINDOW_SHOT="${LAST:-1610}" LARECOMP_EXIT_AFTER_SHOT=1 timeout 300 ./AnotherLetsGoRecomp.exe extracted --play > "$OUT/$name.log" 2>&1
 echo "$name rc=$?"
 grep -E "\[ssao\]|\[gi\]|\[taa\]|\[mv\]|\[fsr3\]|\[post\]|FATAL|exception|window closed" "$OUT/$name.log" | head -12
 cp build/frames/*.png "$OUT/$name/" 2>/dev/null

@@ -21,7 +21,7 @@ Open an issue with:
 - your PC: CPU, GPU, driver version, and the window size or resolution you chose
 - what you did, what happened, and what you expected
 - a screenshot or a short video, if it's visual
-- if the game closed or froze: the `lasrecomp.log` file next to `LetsGoRecomp.exe`
+- if the game closed or froze: the `lasrecomp.log` file next to `AnotherLetsGoRecomp.exe`
 - if you were using a translation or mod, which one
 
 ## Code

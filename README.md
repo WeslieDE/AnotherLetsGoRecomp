@@ -1,4 +1,10 @@
-# Let's Go Recomp
+# AnotherLetsGoRecomp
+
+> [!NOTE]
+> **This is a hard fork of [Let's Go Recomp](https://github.com/raulzrrs/letsgo-recomp) by raulzrrs.** The original
+> author appears to be inactive and the project no longer maintained, so development continues here, with the full
+> history of the original. All credit for the work up to version 0.7.8 goes to raulzrrs and the contributors listed
+> below.
 
 A native Windows port of **Pokémon: Let's Go, Eevee!** and **Let's Go, Pikachu!** (Nintendo Switch), made by
 **static recompilation**: the game's ARM64 code is translated into C and compiled for your PC, and a runtime stands in
@@ -45,7 +51,7 @@ area at 2x. Not Switch captures.* ▶ [Showcase video](https://youtu.be/mGk-wBu1
 
 In the game, **F12** opens the same settings, applied at once:
 
-![The F12 settings in the game](docs/images/f12-menu.jpg)
+![The F12 settings in the game](docs/images/f12-menu.png)
 
 ## Requirements
 
@@ -68,9 +74,9 @@ Most tested with *Eevee* 1.0.0; *Pikachu* 1.0.0 less.
 
 ## How to play
 
-1. Download `LetsGoRecomp-<version>-windows.zip` from [Releases](../../releases) and unzip it into a folder you can
+1. Download `AnotherLetsGoRecomp-<version>-windows.zip` from [Releases](../../releases) and unzip it into a folder you can
    write to.
-2. Open **`LetsGoRecomp.exe`** (if Windows warns, **More info** → **Run anyway**).
+2. Open **`AnotherLetsGoRecomp.exe`** (if Windows warns, **More info** → **Run anyway**).
 3. On the **Game** page, click **Select game folder...** and pick the folder with `exefs` and `romfs`.
 4. Wait while it copies the files and recompiles the game for your PC (only once: 22 minutes measured on a 20-thread CPU, longer with fewer threads).
 5. Click **Play**.

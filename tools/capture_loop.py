@@ -12,7 +12,7 @@
 
 Frames go to one raw file (LARECOMP_SHOT_RAW, every 10th frame, 480x270). Settings: fps = 60 by default (as the player who
 found the bug); VAR=value pairs go to the environment (LARECOMP_*) or to larecomp.ini (anything else: render_thread=0,
-vertex_read=direct). The save is copied (default: the Eevee install's, D:/Jogos/LetsGoRecomp-Eevee/save).
+vertex_read=direct). The save is copied (default: the Eevee install's, D:/Jogos/AnotherLetsGoRecomp-Eevee/save).
 """
 import os
 import re
@@ -133,7 +133,7 @@ if __name__ == '__main__':
         scan(a[1])
         sys.exit()
     name, rest = a[1], a[2:]
-    opt = {'--game': 'eevee', '--frames': '20000', '--save': 'D:/Jogos/LetsGoRecomp-Eevee/save/save_0/savedata.bin',
+    opt = {'--game': 'eevee', '--frames': '20000', '--save': 'D:/Jogos/AnotherLetsGoRecomp-Eevee/save/save_0/savedata.bin',
            '--fps': '60', '--turbo': '1', '--leg': '80'}
     extra = {}
     i = 0

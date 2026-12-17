@@ -2,7 +2,7 @@ Let's Go Recomp
 ===============
 
 A native Windows port of Pokemon: Let's Go, Eevee! and Pikachu! (Nintendo Switch) by static recompilation.
-Project page, full documentation and source code: https://github.com/raulzrrs/letsgo-recomp
+Project page, full documentation and source code: https://github.com/WeslieDE/AnotherLetsGoRecomp (hard fork of https://github.com/raulzrrs/letsgo-recomp)
 
 NO GAME FILES ARE INCLUDED. You need your own legally obtained copy of Pokemon: Let's Go, Eevee! or Pikachu!,
 extracted (the exefs and romfs folders).
@@ -24,8 +24,8 @@ Requirements
 
 How to play
 -----------
-1. Unzip this folder anywhere you can write to (e.g. D:\Games\LetsGoRecomp). Not inside Program Files.
-2. Open LetsGoRecomp.exe. It is not code-signed: if Windows says "Windows protected your PC", click "More info"
+1. Unzip this folder anywhere you can write to (e.g. D:\Games\AnotherLetsGoRecomp). Not inside Program Files.
+2. Open AnotherLetsGoRecomp.exe. It is not code-signed: if Windows says "Windows protected your PC", click "More info"
    and then "Run anyway".
 3. Click "Select game folder..." and pick the folder with your extracted game (the one that holds exefs and romfs,
    or any folder above it).
@@ -39,7 +39,7 @@ Experimental options (start screen; 1.0.0 of either game or Eevee 1.0.2: greyed 
 - Wild battles (Game page, off by default): touching a wild Pokemon starts a classic battle against it, then the capture.
 The controller stick dead zone is on the Controls page.
 
-Both games: one folder holds one set-up game, so unzip this twice (e.g. LetsGoRecomp-Eevee and LetsGoRecomp-Pikachu)
+Both games: one folder holds one set-up game, so unzip this twice (e.g. AnotherLetsGoRecomp-Eevee and AnotherLetsGoRecomp-Pikachu)
 and set each one up with its game.
 
 Everything stays in this folder: settings (larecomp.ini), saves (save\, or save-pikachu\ for Pikachu), the game files (extracted\), mods and

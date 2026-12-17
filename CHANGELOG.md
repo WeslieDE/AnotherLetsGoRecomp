@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.9 (2026-12-18)
+
+The first release of **AnotherLetsGoRecomp**, the hard fork of Let's Go Recomp by raulzrrs (inactive), with its full history.
+
+- The app is now called AnotherLetsGoRecomp (`AnotherLetsGoRecomp.exe`); your data folder, saves and settings are
+  unchanged.
+
 ## 0.7.8 (2026-11-21)
 
 - **Wild battles keep the touched Pokémon's shiny and size** (issue #67): a shiny or a huge / tiny Pokémon on the map

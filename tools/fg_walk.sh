@@ -5,7 +5,7 @@
 # game's and the window's rates ("frame ... fps", "window ... fps"). Opens the game window; do not cover it.
 set -u
 SP=$(cd "$(dirname "$0")" && pwd)
-GAME=${GAME:-/d/LetsGoRecomp/LetsGoRecomp}
+GAME=${GAME:-/d/AnotherLetsGoRecomp/AnotherLetsGoRecomp}
 OUT=${OUT:-$(pwd)/build/scenario}; mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
 name=$1; shots=$2; shift 2
 mkdir -p "$OUT/$name"; rm -f "$OUT/$name"/*.png
@@ -16,9 +16,9 @@ printf 'fullscreen = 0\nfps = 30\nrender_height = 0\nsmaa = 0\naa = off\nresolut
 for kv in "$@"; do echo "$kv" >> "$ini"; done
 LARECOMP_FPS_INTERVAL=0.25 LARECOMP_SETTINGS="$ini" LARECOMP_INPUT="400:A:6,500:A:6,1150:A:6,1300:A:6,${WALK:-1500:STICK_UP:600}" \
   LARECOMP_NO_USER_INPUT=1 LARECOMP_SAVE_DIR="$OUT/save_$name" LARECOMP_NO_AUDIO=1 \
-  ./LetsGoRecomp.exe extracted --play > "$OUT/$name.log" 2>&1 &
+  ./AnotherLetsGoRecomp.exe extracted --play > "$OUT/$name.log" 2>&1 &
 sleep 3
-pid=$(powershell -NoProfile -c "(Get-Process LetsGoRecomp | Sort-Object StartTime -Descending | Select-Object -First 1).Id")
+pid=$(powershell -NoProfile -c "(Get-Process AnotherLetsGoRecomp | Sort-Object StartTime -Descending | Select-Object -First 1).Id")
 for f in $shots; do
   for i in $(seq 1 600); do
     cur=$(grep -oE "frame [0-9]+ [0-9.]+ fps" "$OUT/$name.log" | tail -1 | awk '{print $2}')
