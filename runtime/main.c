@@ -136,6 +136,7 @@ static void boot(const char *root) {
     if (!gamelib_load(root, why, sizeof why)) FATAL("%s\n", why);
     loader_load(exefs);
     { extern void settings_load(void); settings_load(); }
+    { extern void lan_start(void); lan_start(); }  // (local wireless over the LAN: others see this game from the start)
     kernel_init();
     dispatch_init();
 

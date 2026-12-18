@@ -73,7 +73,15 @@ static void self_controller(Service *s, IpcReq *req, IpcResp *resp) {
     (void)s;
     switch (req->cmd) {
     case 0: LOG("[am] application requested exit\n"); exit(0);
-    case 9: resp->copy_handles[resp->ncopy++] = new_event(); break;
+    case 9: {  // GetLibraryAppletLaunchableEvent: signaled (applets may start; the SDK waits for it, e.g. the error screen)
+        uint32_t w, r;
+        KEvent *e = kernel_create_event_pair(&w, &r);
+        pthread_mutex_lock(&g_klock);
+        kernel_signal(e);
+        pthread_mutex_unlock(&g_klock);
+        resp->copy_handles[resp->ncopy++] = r;
+        break;
+    }
     case 40: OUT(uint64_t, 0) = 1; resp_size(resp, 8); break;  // CreateManagedDisplayLayer
     case 69: OUT(uint8_t, 0) = 0; resp_size(resp, 1); break;
     default: UNHANDLED("ISelfController");
@@ -133,6 +141,57 @@ static Service *new_am_storage(const void *data, uint64_t size) {
     return service_new("IStorage", am_storage, st);
 }
 
+// ------------------------------------------------------------------ library applets (ILibraryAppletCreator)
+// No system applets here: an applet the game starts finishes at once (state-changed event signaled, no out data).
+// The game's own error screen (nn::err::ShowApplicationError, applet 0x0E: e.g. "the connection was lost" in online
+// play) waits for that; its message is logged.
+typedef struct { uint32_t id, changed_r; KEvent *changed; } AmApplet;
+
+static void log_applet_input(const AmApplet *ap, const AmStorage *st) {
+    // Error applet: the 2nd storage is the ErrorArg (the 1st the common arguments): ApplicationErrorArg = header
+    // (type 2 at 0), error number (+8), language (+0xC), dialog text (+0x14, 0x800), full-screen text
+    if (ap->id != 0x0E || !st || st->size < 0x814 || st->data[0] != 2) return;
+    char msg[0x800 + 1];
+    memcpy(msg, st->data + 0x14, 0x800), msg[0x800] = 0;
+    for (char *q = msg; *q; q++) if (*q == '\n') *q = ' ';
+    LOG("[am] the game's error screen: code %u: %s\n", *(const uint32_t *)(st->data + 8), msg);
+}
+
+static void applet_accessor(Service *s, IpcReq *req, IpcResp *resp) {
+    AmApplet *ap = s->state;
+    switch (req->cmd) {
+    case 0: resp->copy_handles[resp->ncopy++] = ap->changed_r; break;  // GetAppletStateChangedEvent
+    case 1: OUT(uint8_t, 0) = 1; resp_size(resp, 1); break;            // IsCompleted
+    case 10:                                                            // Start: done at once
+        LOG("[am] library applet %#x started (finishes at once)\n", ap->id);
+        pthread_mutex_lock(&g_klock);
+        kernel_signal(ap->changed);
+        pthread_mutex_unlock(&g_klock);
+        break;
+    case 30: break;  // GetResult: ok
+    case 100: case 103: log_applet_input(ap, req->in_objs[0] ? req->in_objs[0]->state : NULL); break;  // Push(Interactive)InData
+    case 101: case 104: resp->result = AM_NO_DATA; break;                // Pop(Interactive)OutData
+    case 105: case 106: resp->copy_handles[resp->ncopy++] = new_event(); break;
+    default: LOG("[am] ILibraryAppletAccessor cmd %u (ok)\n", req->cmd);
+    }
+}
+
+static void library_applet_creator(Service *s, IpcReq *req, IpcResp *resp) {
+    (void)s;
+    switch (req->cmd) {
+    case 0: {  // CreateLibraryApplet(applet id, mode)
+        AmApplet *ap = calloc(1, sizeof *ap);
+        uint32_t w;
+        ap->id = IN(uint32_t, 0);
+        ap->changed = kernel_create_event_pair(&w, &ap->changed_r);
+        ipc_return_object(resp, service_new("ILibraryAppletAccessor", applet_accessor, ap));
+        break;
+    }
+    case 10: ipc_return_object(resp, new_am_storage(NULL, (uint64_t)IN(int64_t, 0))); break;  // CreateStorage(size)
+    default: LOG("[am] ILibraryAppletCreator cmd %u (ok)\n", req->cmd);
+    }
+}
+
 extern const uint8_t g_user_id[16];
 
 const char *g_game_version = "1.0.0";  // the set-up game's version (runtime/gamesetup.c game_version)
@@ -177,7 +236,7 @@ static void application_proxy(Service *s, IpcReq *req, IpcResp *resp) {
         {3, "IAudioController", generic_ok},
         {4, "IDisplayController", generic_ok},
         {10, "IProcessWindingController", generic_ok},
-        {11, "ILibraryAppletCreator", generic_ok},
+        {11, "ILibraryAppletCreator", library_applet_creator},
         {20, "IApplicationFunctions", application_functions},
         {1000, "IDebugFunctions", generic_ok},
     };

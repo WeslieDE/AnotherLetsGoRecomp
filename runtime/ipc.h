@@ -19,6 +19,7 @@ typedef struct IpcReq {
     uint32_t domain_obj;  // 0 if not a domain message
     uint32_t domain_in_objs[8];
     int ndomain_in;
+    struct Service *in_objs[8];  // the objects passed in (domain ids, or sessions' move handles), resolved
 } IpcReq;
 
 typedef struct Service Service;

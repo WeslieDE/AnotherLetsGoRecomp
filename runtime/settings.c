@@ -52,6 +52,9 @@ Settings g_settings = {
     .reverb = true,
     .movie_audio = true,
     .show_fps = false,
+    .online = true,
+    .online_trackers = ONLINE_TRACKERS_DEFAULT,
+    .online_stun = ONLINE_STUN_DEFAULT,
     .render_thread = true,
     .vertex_read = VREAD_AUTO,
     .upscaler = UPSCALE_SHARP,
@@ -65,9 +68,13 @@ static void parse_line(const char *line) {
     char key[64];
     char val[1100];  // (the mods list can be long)
     if (sscanf(line, " %63[^= ] = %1099[^\n]", key, val) < 1) return;
-    if (!strcmp(key, "game_lang") || !strcmp(key, "mod")) {  // (may be empty)
+    if (!strcmp(key, "game_lang") || !strcmp(key, "mod") || !strcmp(key, "lan_peers") || !strcmp(key, "online_trackers") ||
+        !strcmp(key, "online_stun")) {  // (may be empty)
         if (sscanf(line, " %63[^= ] = %1099[^\n]", key, val) != 2) val[0] = 0;
-        if (key[0] == 'g') strlcpy(g_settings.game_lang, val, sizeof g_settings.game_lang);
+        if (!strcmp(key, "online_trackers")) strlcpy(g_settings.online_trackers, val, sizeof g_settings.online_trackers);
+        else if (!strcmp(key, "online_stun")) strlcpy(g_settings.online_stun, val, sizeof g_settings.online_stun);
+        else if (key[0] == 'g') strlcpy(g_settings.game_lang, val, sizeof g_settings.game_lang);
+        else if (key[0] == 'l') strlcpy(g_settings.lan_peers, val, sizeof g_settings.lan_peers);
         else strlcpy(g_settings.mod, val, sizeof g_settings.mod);
         return;
     }
@@ -114,6 +121,7 @@ static void parse_line(const char *line) {
     else if (!strcmp(key, "reverb")) g_settings.reverb = atoi(val) != 0;
     else if (!strcmp(key, "movie_audio")) g_settings.movie_audio = atoi(val) != 0;
     else if (!strcmp(key, "show_fps")) g_settings.show_fps = atoi(val) != 0;
+    else if (!strcmp(key, "online")) g_settings.online = atoi(val) != 0;
     else if (!strcmp(key, "resolution")) {
         int n = atoi(val);
         g_settings.res_mode = !strcmp(val, "dynamic") ? RES_DYNAMIC : (!strcmp(val, "75%") || !strcmp(val, "67%")) ? RES_Q75 :
@@ -309,6 +317,10 @@ void settings_save(void) {
     fprintf(f, "wild_battle = %d\n", g_settings.wild_battle);
     fprintf(f, "skip_controller = %d\n", g_settings.skip_controller);
     fprintf(f, "game_lang = %s\n", g_settings.game_lang);
+    fprintf(f, "lan_peers = %s\n", g_settings.lan_peers);
+    fprintf(f, "online = %d\n", g_settings.online);
+    fprintf(f, "online_trackers = %s\n", g_settings.online_trackers);
+    fprintf(f, "online_stun = %s\n", g_settings.online_stun);
     bind_settings_save(f);
     fclose(f);
 }

@@ -13,6 +13,9 @@ extern "C" {
 #include "../paths.h"
 #include "../settings.h"
 }
+#include <string>
+#include "../lan.h"
+#include "osk.h"
 
 // ------------------------------------------------------------------ language
 int g_ui_lang;
@@ -892,5 +895,219 @@ void ui_page_advanced(void) {
         g_settings.fg_method = FG_RERENDER;
         g_settings.fx_custom = false;
         settings_apply_levels();
+    }
+}
+
+// ------------------------------------------------------------------ the multiplayer page (F12 and the start screen)
+// Local wireless over the LAN / a VPN (runtime/lan.h): games find each other by themselves; addresses for the cases
+// they can't. Online (runtime/online.c): players over the internet through WebTorrent trackers, IPv6, off by default.
+
+// A ',' separated list in a settings string: its items with a remove button each (true when one was removed)
+static bool list_rows(char *list, size_t cap, const char *id, const char *(*note)(const char *item, ImVec4 *col), float note_x) {
+    char tok[160];
+    const char *p = list;
+    int k = 0;
+    while (*p) {
+        while (*p == ',' || *p == ' ' || *p == ';') p++;
+        size_t n = strcspn(p, ", ;");
+        if (!n) break;
+        snprintf(tok, sizeof tok, "%.*s", (int)(n < sizeof tok ? n : sizeof tok - 1), p);
+        p += n;
+        ImGui::PushID(id), ImGui::PushID(k++);
+        ui_pill_row();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(tok);
+        ImVec4 col = UI_TEXT;
+        const char *nt = note ? note(tok, &col) : NULL;
+        if (nt) {
+            ImGui::SameLine(note_x);
+            ImGui::TextColored(col, "%s", nt);
+        }
+        ImGui::SameLine();
+        bool rm = ui_button(UI_T("Remove", "Remover", "Удалить"), -1);
+        ImGui::PopID(), ImGui::PopID();
+        if (rm) {
+            std::string out;
+            char t2[160];
+            for (const char *q = list; *q;) {
+                while (*q == ',' || *q == ' ' || *q == ';') q++;
+                size_t m = strcspn(q, ", ;");
+                if (!m) break;
+                snprintf(t2, sizeof t2, "%.*s", (int)(m < sizeof t2 ? m : sizeof t2 - 1), q);
+                q += m;
+                if (!strcmp(t2, tok)) continue;
+                if (!out.empty()) out += ",";
+                out += t2;
+            }
+            snprintf(list, cap, "%s", out.c_str());
+            return true;
+        }
+    }
+    return false;
+}
+
+static LanPeerInfo s_peers[16];
+static int s_npeers;
+static OnlineTrackerInfo s_trk[8];
+static int s_ntrk;
+static const char *peer_note(const char *item, ImVec4 *col) {
+    for (int i = 0; i < s_npeers; i++)
+        if (!strcmp(s_peers[i].addr, item)) { *col = UI_GREEN_TEXT; return UI_T("answers", "responde", "отвечает"); }
+    return UI_T("no answer yet", "sem resposta ainda", "пока нет ответа");
+}
+static const char *tracker_note(const char *item, ImVec4 *col) {
+    for (int i = 0; i < s_ntrk; i++) {
+        if (strcmp(s_trk[i].url, item)) continue;
+        static char b[64];
+        switch (s_trk[i].state) {
+        case ONLINE_T_CONNECTED:
+            *col = UI_GREEN_TEXT;
+            snprintf(b, sizeof b, UI_T("connected (%d here)", "conectado (%d aqui)", "подключён (%d тут)"), s_trk[i].peers);
+            return b;
+        case ONLINE_T_CONNECTING: return UI_T("connecting...", "conectando...", "подключение...");
+        case ONLINE_T_ERROR: *col = UI_RED_TEXT; return UI_T("not reachable", "inacessível", "недоступен");
+        default: return NULL;
+        }
+    }
+    return NULL;
+}
+
+void ui_page_multiplayer(void) {
+    char st[160];
+    lan_status(st, sizeof st);
+    ui_heading(UI_T("Local wireless over the network", "Comunicação local pela rede", "Локальная связь по сети"));
+    ImGui::TextWrapped("%s: %s", UI_T("Status", "Estado", "Состояние"), st);
+    char addrs[12][48];
+    int na = lan_local_addrs(addrs, 12);
+    std::string mine;
+    for (int i = 0; i < na; i++) { if (i) mine += ",  "; mine += addrs[i]; }
+    ImGui::TextWrapped("%s: %s", UI_T("This computer", "Este computador", "Этот компьютер"), na ? mine.c_str() : "-");
+    ui_tip(UI_T("Other players can type one of these addresses if their game doesn't find this one by itself.",
+                "Outros jogadores podem digitar um destes endereços se o jogo deles não achar este sozinho.",
+                "Другие игроки могут ввести один из этих адресов, если их игра не находит эту сама."));
+
+    ui_group_gap();
+    ui_heading(UI_T("Games found", "Jogos encontrados", "Найденные игры"));
+    s_npeers = lan_peers(s_peers, 16);
+    if (!s_npeers)
+        ImGui::TextWrapped("%s", UI_T("None yet. Games in the same network (LAN, or a VPN up to a /24) are found by themselves "
+                                      "within a few seconds; others: add their address below.",
+                                      "Nenhum ainda. Jogos na mesma rede (LAN, ou uma VPN até /24) se acham sozinhos em poucos "
+                                      "segundos; outros: adicione o endereço abaixo.",
+                                      "Пока нет. Игры в одной сети (LAN или VPN до /24) находятся сами за несколько секунд; "
+                                      "для остальных добавьте адрес ниже."));
+    for (int i = 0; i < s_npeers; i++) {
+        const LanPeerInfo *pe = &s_peers[i];
+        const char *what = pe->state == 2 ? UI_T("open for others", "aberto para outros", "ждёт игроков")
+                         : pe->state == 3 ? UI_T("playing", "jogando", "играет")
+                         : pe->state == 1 ? UI_T("in Play with others", "em Jogar com outros", "в «Играть с другими»")
+                                          : UI_T("in the game", "no jogo", "в игре");
+        ui_pill_row();
+        ImGui::AlignTextToFramePadding();
+        ImGui::Text("%s   %s   (%s%s)", pe->name, pe->addr, pe->online ? UI_T("online, ", "online, ", "онлайн, ") : "", what);
+    }
+
+    ui_group_gap();
+    ui_heading(UI_T("Connect by IP address", "Conectar por endereço IP", "Подключение по IP-адресу"));
+    static char ip[48];
+    static int bad;  // frames to show "not found"
+    float x = ImGui::GetContentRegionAvail().x * 0.62f;
+    ui_pill_row();
+    ImGui::SetNextItemWidth(x - ui_inset());
+    bool enter = ui_input_text("##lanip", ip, sizeof ip, ImGuiInputTextFlags_EnterReturnsTrue,
+                               UI_T("e.g. 10.8.0.3, fd00::3 or a host name", "ex. 10.8.0.3, fd00::3 ou um nome", "напр. 10.8.0.3, fd00::3 или имя"),
+                               UI_T("IP address", "Endereço IP", "IP-адрес"));
+    ui_tip(UI_T("Its game is then always asked, also outside this network (a VPN, a friend's address). IPv6 works too. Saved.",
+                "O jogo dele passa a ser sempre perguntado, também fora desta rede (VPN, endereço de um amigo). IPv6 também. Salvo.",
+                "Его игра будет опрашиваться всегда, и вне этой сети (VPN, адрес друга). IPv6 тоже. Сохраняется."));
+    ImGui::SameLine();
+    if ((ui_button(UI_T("Add", "Adicionar", "Добавить"), -1) || enter) && ip[0]) {
+        if (lan_manual_add(ip)) ip[0] = 0, bad = 0;
+        else bad = 180;
+    }
+    if (bad > 0) {
+        bad--;
+        ImGui::TextColored(UI_RED_TEXT, "%s", UI_T("Not an address (or the name doesn't resolve).", "Não é um endereço (ou o nome não resolve).",
+                                                   "Это не адрес (или имя не найдено)."));
+    }
+    if (list_rows(g_settings.lan_peers, sizeof g_settings.lan_peers, "manual", peer_note, x * 0.6f)) {
+        settings_save();
+        lan_manual_changed();
+    }
+
+    // ---- online
+    ui_group_gap();
+    ui_heading(UI_T("Online (over the internet)", "Online (pela internet)", "Онлайн (через интернет)"));
+    const char *lo[] = {UI_T("Find players online", "Procurar jogadores online", "Искать игроков онлайн")};
+    float ox = ui_label_x(lo, 1);
+    bool on = g_settings.online;
+    if (ui_toggle("##online", lo[0], ox, &on)) {
+        g_settings.online = on;
+        settings_save();
+        online_settings_changed();
+    }
+    ui_tip(UI_T("While Communicate > Play with others is open, players everywhere are looked for (the same link code finds "
+                "each other). IPv6 internet only.",
+                "Enquanto Comunicar > Jogar com outros estiver aberto, procura jogadores em qualquer lugar (o mesmo código de "
+                "conexão se encontra). Só internet IPv6.",
+                "Пока открыто «Связь > Играть с другими», ищутся игроки повсюду (одинаковый код связи находит друг друга). "
+                "Только интернет по IPv6."));
+    ImGui::PushStyleColor(ImGuiCol_Text, g_settings.online ? UI_GOLD : UI_TEXT);
+    ImGui::TextWrapped("%s", UI_T("Privacy: when this is on and the game looks for players, this computer's public IPv6 address "
+                                  "is sent to the trackers below and to every other player searching at the same time, who then "
+                                  "connect to it directly. On by default; turn it off to play only locally.",
+                                  "Privacidade: com isto ligado, enquanto o jogo procura jogadores, o endereço IPv6 público deste "
+                                  "computador é enviado aos trackers abaixo e a todo outro jogador que procura ao mesmo tempo, que "
+                                  "então se conecta diretamente a ele. Ligado por padrão; desligue para jogar só localmente.",
+                                  "Конфиденциальность: когда это включено и игра ищет игроков, публичный IPv6-адрес этого компьютера "
+                                  "отправляется трекерам ниже и всем другим игрокам, ищущим в то же время, и они подключаются к нему "
+                                  "напрямую. По умолчанию включено; выключите, чтобы играть только локально."));
+    ImGui::PopStyleColor();
+    if (g_settings.online) {
+        char os[200];
+        int s = online_status(os, sizeof os);
+        ImGui::TextColored(s == ONLINE_S_NO_V6 ? UI_RED_TEXT : UI_TEXT, "%s: %s", UI_T("Status", "Estado", "Состояние"), os);
+    }
+
+    ui_group_gap();
+    ui_heading(UI_T("Trackers (all used at once)", "Trackers (todos ao mesmo tempo)", "Трекеры (все сразу)"));
+    s_ntrk = online_trackers(s_trk, 8);
+    bool changed = list_rows(g_settings.online_trackers, sizeof g_settings.online_trackers, "trk", tracker_note, x * 0.75f);
+    if (!g_settings.online_trackers[0])
+        ImGui::TextColored(UI_RED_TEXT, "%s", UI_T("No tracker: nobody is found online.", "Nenhum tracker: ninguém é achado online.",
+                                                   "Нет трекеров: онлайн никого не найти."));
+    static char tu[160];
+    static int tbad;
+    ui_pill_row();
+    ImGui::SetNextItemWidth(x - ui_inset());
+    bool tenter = ui_input_text("##trk", tu, sizeof tu, ImGuiInputTextFlags_EnterReturnsTrue, "wss://tracker.example.org",
+                                UI_T("Tracker", "Tracker", "Трекер"));
+    ui_tip(UI_T("A WebTorrent tracker (wss:// or ws://). Every player needs at least one tracker in common.",
+                "Um tracker WebTorrent (wss:// ou ws://). Cada jogador precisa de ao menos um tracker em comum.",
+                "Трекер WebTorrent (wss:// или ws://). У игроков должен быть хотя бы один общий трекер."));
+    ImGui::SameLine();
+    if ((ui_button(UI_T("Add", "Adicionar", "Добавить"), -1) || tenter) && tu[0]) {
+        size_t len = strlen(g_settings.online_trackers);
+        if ((strncmp(tu, "ws://", 5) && strncmp(tu, "wss://", 6)) || strchr(tu, ',') || strchr(tu, ' ') ||
+            len + strlen(tu) + 2 >= sizeof g_settings.online_trackers) {
+            tbad = 180;
+        } else if (!strstr(g_settings.online_trackers, tu)) {
+            snprintf(g_settings.online_trackers + len, sizeof g_settings.online_trackers - len, "%s%s", len ? "," : "", tu);
+            tu[0] = 0, tbad = 0, changed = true;
+        }
+    }
+    if (tbad > 0) {
+        tbad--;
+        ImGui::TextColored(UI_RED_TEXT, "%s", UI_T("A tracker's address starts with wss:// or ws://.", "O endereço de um tracker começa com wss:// ou ws://.",
+                                                   "Адрес трекера начинается с wss:// или ws://."));
+    }
+    if (strcmp(g_settings.online_trackers, ONLINE_TRACKERS_DEFAULT) &&
+        ui_button(UI_T("Default trackers", "Trackers padrão", "Трекеры по умолчанию"))) {
+        snprintf(g_settings.online_trackers, sizeof g_settings.online_trackers, "%s", ONLINE_TRACKERS_DEFAULT);
+        changed = true;
+    }
+    if (changed) {
+        settings_save();
+        online_settings_changed();
     }
 }

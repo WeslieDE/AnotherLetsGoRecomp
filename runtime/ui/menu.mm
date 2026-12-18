@@ -12,6 +12,7 @@
 #include <math.h>
 #include <pthread.h>
 #include <atomic>
+#include <string>
 #include <vector>
 
 #include "imgui.h"
@@ -466,6 +467,7 @@ static void description(ImDrawList *dl, ImVec2 a, ImVec2 b, float pad_y, const c
     dl->AddText(font, size, ImVec2(a.x + in, a.y + pad_y), ImGui::GetColorU32(ImGuiCol_Text), text, NULL, ww);
 }
 
+
 // F12: the settings, applied live (runtime/ui/settings_ui.mm: the start screen's pages); saved to larecomp.ini on closing.
 // B / Esc / F12 close; L / R on a controller change the tab. The look of the game's Options screen: the title and the
 // tabs, the description box, the settings as pills, the button prompts on a white strip at the bottom.
@@ -496,12 +498,12 @@ static void cfg_draw(ImGuiIO &io, float scale) {
     // the title, and the tabs at its right as pills between L and R (a click picks one too)
     ui_title(g_menu_font, M("Settings", "Configurações", "Настройки"));
     ImVec2 t0 = ImGui::GetItemRectMin(), t1 = ImGui::GetItemRectMax();
-    if (!popup) ui_tabs_begin(&g_cfg_tab, 3);
+    if (!popup && !ui_text_busy()) ui_tabs_begin(&g_cfg_tab, 4);
     {
         const char *names[] = {M("Graphics", "Gráficos", "Графика"), M("Image and sound", "Imagem e som", "Изображение и звук"),
-                               M("Advanced", "Avançado", "Дополнительно")};
-        float pad = fh * 0.55f, gap = st.ItemSpacing.x, chip = fh * 0.95f, w[3], total = chip * 2 + gap * 4;
-        for (int t = 0; t < 3; t++) total += w[t] = ImGui::CalcTextSize(names[t]).x + pad * 2;
+                               M("Advanced", "Avançado", "Дополнительно"), M("Multiplayer", "Multijogador", "Мультиплеер")};
+        float pad = fh * 0.55f, gap = st.ItemSpacing.x, chip = fh * 0.95f, w[4], total = chip * 2 + gap * 5;
+        for (int t = 0; t < 4; t++) total += w[t] = ImGui::CalcTextSize(names[t]).x + pad * 2;
         float x = wp.x + ws.x - st.WindowPadding.x - total, y = (t0.y + t1.y) * 0.5f;
         auto shoulder = [&](float cx, const char *k) {  // L / R: a dark rounded chip
             ImVec2 a(cx, y - fh * 0.36f), b(cx + chip, y + fh * 0.36f), ks = ImGui::CalcTextSize(k);
@@ -511,7 +513,7 @@ static void cfg_draw(ImGuiIO &io, float scale) {
         shoulder(x, "L");
         x += chip + gap;
         ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
-        for (int t = 0; t < 3; t++) {
+        for (int t = 0; t < 4; t++) {
             ImVec2 a(x, y - fh * 0.5f), b(x + w[t], y + fh * 0.5f);
             ImGui::SetCursorScreenPos(a);
             ImGui::PushID(t);
@@ -550,13 +552,14 @@ static void cfg_draw(ImGuiIO &io, float scale) {
     shown = g_cfg_tab;
     if (g_cfg_tab == 0) ui_page_graphics(ui_graphics_x(NULL, 0), known);
     else if (g_cfg_tab == 1) ui_page_image_sound();
-    else ui_page_advanced();
+    else if (g_cfg_tab == 2) ui_page_advanced();
+    else ui_page_multiplayer();
     ui_page_end();
     ImGui::PopID();
 
     // the strip: L / R change the tab, B closes (Esc / F12 on a keyboard); a click on Close closes too
-    bool close = !popup && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false);
-    if (!popup && (ImGui::IsKeyPressed(ImGuiKey_LeftCtrl, false) || ImGui::IsKeyPressed(ImGuiKey_RightCtrl, false) ||
+    bool close = !popup && !ui_text_busy() && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false);
+    if (!popup && !ui_text_busy() && (ImGui::IsKeyPressed(ImGuiKey_LeftCtrl, false) || ImGui::IsKeyPressed(ImGuiKey_RightCtrl, false) ||
                    ImGui::IsKeyPressed(ImGuiKey_GamepadFaceUp, false)))
         g_cfg_small = !g_cfg_small;
     {
@@ -635,7 +638,7 @@ void menu_render(void *cmd, uint32_t target_w, uint32_t target_h) {
         dl->AddCircle(ImVec2(fx, fy), r, IM_COL32(255, 255, 255, 235), 0, 4 * scale);
     }
     if (open) quit_draw(io, scale);
-    else if (cfg && !kbd) cfg_draw(io, scale);
+    else if (cfg && !kbd) { cfg_draw(io, scale); osk_draw(g_font_big, scale); }
     if (kbd) keyboard_draw(io, scale);
     ui_frame_end();
     ImGui::Render();

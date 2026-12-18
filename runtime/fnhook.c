@@ -180,7 +180,12 @@ void rt_call_original(Cpu *c, uint64_t addr) {
 }
 
 // ---- LARECOMP_HOOK_DUMP
-typedef struct { uint64_t addr; int nargs; struct { int reg, deref; uint32_t off, len; } arg[8]; _Atomic int hits; } Dump;
+typedef struct {
+    uint64_t addr;
+    int nargs;
+    struct { int reg, deref; uint32_t off, len; uint64_t base; int nchain; uint32_t chain[6]; } arg[8];
+    _Atomic int hits;
+} Dump;
 static Dump dumps[32];
 static int ndumps, dump_max = 4;
 
@@ -212,10 +217,19 @@ static int dump_hook(Cpu *c, uint64_t addr) {
             (unsigned long long)c->x[2], (unsigned long long)c->x[3], (unsigned long long)c->x[4], (unsigned long long)c->x[5],
             (unsigned long long)c->x[6], (unsigned long long)c->x[7]);
         for (int k = 0; k < d->nargs; k++) {
+            if (d->arg[k].reg < 0) {  // "c<addr>/<off>/...": from a fixed address, each step p = *p + off
+                uint64_t p = d->arg[k].base;
+                for (int q = 0; q < d->arg[k].nchain && p; q++) p = guest_ptr(p) ? *(const uint64_t *)(uintptr_t)p + d->arg[k].chain[q] : 0;
+                hexdump("chain", p, d->arg[k].len);
+                continue;
+            }
             uint64_t p = c->x[d->arg[k].reg];
             char what[16];
-            snprintf(what, sizeof what, "%sx%d", d->arg[k].deref ? "*" : "", d->arg[k].reg);
-            if (d->arg[k].deref) p = guest_ptr(p + d->arg[k].off) ? *(const uint64_t *)(uintptr_t)(p + d->arg[k].off) : 0;
+            snprintf(what, sizeof what, "%.*sx%d", d->arg[k].deref, "**", d->arg[k].reg);
+            for (int q = 0; q < d->arg[k].deref; q++) {  // ("**x0+10": the pointer at x0 + 0x10, then the one it points to)
+                uint64_t at = p + (q ? 0 : d->arg[k].off);
+                p = guest_ptr(at) ? *(const uint64_t *)(uintptr_t)at : 0;
+            }
             hexdump(what, p, d->arg[k].len);
         }
     }
@@ -238,11 +252,21 @@ __attribute__((constructor)) static void hook_dump_init(void) {
         char *colon = strchr(fn, ':');
         d->addr = strtoull(fn, NULL, 16);
         for (char *a = colon ? colon + 1 : NULL; a && *a && d->nargs < 8;) {
-            int deref = *a == '*';
-            if (deref) a++;
+            int deref = 0;
+            while (*a == '*' && deref < 2) a++, deref++;
+            if (*a == 'c') {
+                d->arg[d->nargs].reg = -1;
+                d->arg[d->nargs].base = strtoull(a + 1, &a, 16);
+                d->arg[d->nargs].nchain = 0;
+                while (*a == '/' && d->arg[d->nargs].nchain < 6) d->arg[d->nargs].chain[d->arg[d->nargs].nchain++] = (uint32_t)strtoul(a + 1, &a, 16);
+                d->arg[d->nargs].len = *a == ':' ? (uint32_t)strtoul(a + 1, &a, 16) : 0x40;
+                d->nargs++;
+                while (*a == ',') a++;
+                continue;
+            }
             if (*a != 'x') break;
             int reg = (int)strtol(a + 1, &a, 10);
-            uint32_t off = *a == '+' ? (uint32_t)strtoul(a + 1, &a, 16) : 0;  // "*x0+8": the pointer stored at x0 + 8
+            uint32_t off = *a == '+' ? (uint32_t)strtoul(a + 1, &a, 16) : 0;  // "*x0+8": the pointer stored at x0 + 8; "**x0+8": one more step; "c<addr>/<off>/<off>:len": from a fixed address, p = *p + off per step
             uint32_t len = *a == ':' ? (uint32_t)strtoul(a + 1, &a, 16) : 0x40;
             d->arg[d->nargs].reg = reg;
             d->arg[d->nargs].deref = deref;

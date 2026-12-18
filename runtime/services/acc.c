@@ -1,4 +1,5 @@
 // acc:u0 (one local user) and the preselected-user launch parameter.
+#include <pthread.h>
 #include <string.h>
 
 #include "../hle.h"
@@ -31,11 +32,44 @@ static void profile(Service *s, IpcReq *req, IpcResp *resp) {
     }
 }
 
+// IAsyncContext: done at once (online play's network service account, runtime/online.c: no Nintendo login)
+static void async_context(Service *s, IpcReq *req, IpcResp *resp) {
+    (void)s;
+    switch (req->cmd) {
+    case 0: {  // GetSystemEvent: signalled already
+        uint32_t w, r;
+        KEvent *ev = kernel_create_event_pair(&w, &r);
+        pthread_mutex_lock(&g_klock);
+        kernel_signal(ev);
+        pthread_mutex_unlock(&g_klock);
+        resp->copy_handles[resp->ncopy++] = r;
+        break;
+    }
+    case 1: break;                                            // Cancel
+    case 2: OUT(uint8_t, 0) = 1; resp_size(resp, 1); break;  // HasDone
+    case 3: break;                                            // GetResult: ok
+    default: LOG("[acc] IAsyncContext cmd %u (ok)\n", req->cmd);
+    }
+}
+
 static void manager(Service *s, IpcReq *req, IpcResp *resp) {
     (void)s;
     switch (req->cmd) {
     case 0: break;  // CheckAvailability
     case 1: OUT(uint64_t, 0) = 0x1234567890abcdefull; resp_size(resp, 8); break;  // GetAccountId
+    case 2: ipc_return_object(resp, service_new("IAsyncContext", async_context, NULL)); break;  // EnsureIdTokenCacheAsync
+    case 3: {  // LoadIdTokenCache(out buffer) -> u32 size: a made-up token (the in-process NEX server takes any)
+        static const char tok[] = "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOiJBbm90aGVyTGV0c0dvUmVjb21wIn0.";
+        IpcBuf *b = out_buf(req, 0);
+        uint32_t n = sizeof tok - 1;
+        if (b && b->addr) {
+            if (n > b->size) n = (uint32_t)b->size;
+            memcpy((void *)(uintptr_t)b->addr, tok, n);
+        }
+        OUT(uint32_t, 0) = n;
+        resp_size(resp, 4);
+        break;
+    }
     default: LOG("[acc] IManagerForApplication cmd %u (ok)\n", req->cmd); resp_size(resp, 0x10);
     }
 }

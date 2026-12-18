@@ -1,5 +1,9 @@
 // User settings (larecomp.ini in the data folder), set on the start screen (runtime/ui/launcher_lg.mm).
 #pragma once
+
+// The online defaults (runtime/online.c): three independent WebTorrent trackers, two STUN servers
+#define ONLINE_TRACKERS_DEFAULT "wss://tracker.webtorrent.dev,wss://tracker.openwebtorrent.com,wss://tracker.novage.com.ua"
+#define ONLINE_STUN_DEFAULT "stun.l.google.com:19302,stun.cloudflare.com:3478"
 // frame_gen = auto ("auto" in larecomp.ini): the most images per world frame that the display's refresh shows evenly
 // and the GPU keeps up with (runtime/nvn/vulkan/exec.c ip_images)
 #define FG_AUTO 1
@@ -87,6 +91,12 @@ typedef struct {
     bool wild_battle;    // touching a wild Pokémon starts a battle, then the capture (runtime/hle/wildbattle.c)
     bool skip_controller;  // no controller screen at start: straight to the Game Freak logo (runtime/hle/controller_skip.c)
     char game_lang[8];   // the game's language code ("en-US", "es"...: runtime/mods.c game_language)
+    char lan_peers[512];  // Multiplayer (F12): addresses / names always asked for games, ',' between (runtime/lan.h)
+    // Online (F12 Multiplayer / start screen; default on, can be turned off: it tells the trackers and other players this computer's IPv6
+    // address): players over the internet, found through WebTorrent trackers, reached over IPv6 (runtime/online.c)
+    bool online;
+    char online_trackers[512];  // ws:// / wss:// tracker URLs, ',' between (all used at once)
+    char online_stun[256];      // STUN servers host:port, ',' between (this computer's public IPv6 address)
     char mod[1024];      // the active mods (mods/<name>/), '|' between them, the first one's files win; empty = none (runtime/mods.h)
 } Settings;
 

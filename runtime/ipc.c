@@ -157,7 +157,10 @@ int ipc_handle_request(Cpu *c, uint32_t handle) {
                 goto write_response;
             }
             req.ndomain_in = nin;
-            for (int i = 0; i < nin; i++) req.domain_in_objs[i] = *(uint32_t *)(payload + 16 + dsize + 4 * i);
+            for (int i = 0; i < nin && i < 8; i++) {
+                req.domain_in_objs[i] = *(uint32_t *)(payload + 16 + dsize + 4 * i);
+                req.in_objs[i] = req.domain_in_objs[i] < 256 ? sess->domain->objs[req.domain_in_objs[i]] : NULL;
+            }
             payload += 16;
         }
         if (memcmp(payload, "SFCI", 4)) {
@@ -174,6 +177,14 @@ int ipc_handle_request(Cpu *c, uint32_t handle) {
             if (!target) { LOG("[ipc] domain object %u missing\n", req.domain_obj); return 0xE401; }
         }
         target->handler(target, &req, &resp);
+        {  // LARECOMP_IPC_TRACE=1: every request (but the audio / time / hid ones polled each frame)
+            static int tr = -1;
+            if (tr < 0) tr = getenv("LARECOMP_IPC_TRACE") ? atoi(getenv("LARECOMP_IPC_TRACE")) : 0;
+            if (tr && strncmp(target->name, "IAudio", 6) && strncmp(target->name, "audren", 6) && strncmp(target->name, "ITimeZone", 9) &&
+                strncmp(target->name, "IHardwareOpus", 13) && strncmp(target->name, "hwopus", 6) && strncmp(target->name, "IAppletResource", 15) &&
+                strcmp(target->name, "hid") && strncmp(target->name, "ISystemClock", 12) && strncmp(target->name, "ISteadyClock", 12))
+                LOG("[ipc] %s cmd %u -> %#x (%u bytes)\n", target->name, req.cmd, resp.result, resp.data_size);
+        }
     } else if (req.type == 5 || req.type == 7) {  // control
         req.cmd = *(uint32_t *)(payload + 8);
         LOG("[ipc] control %u on %s (handle %x)\n", req.cmd, sess->svc->name, handle);

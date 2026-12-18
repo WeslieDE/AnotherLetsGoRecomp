@@ -113,6 +113,21 @@ setup as the start screen, run as `AnotherLetsGoRecomp --prepare --game=<folder>
 The main settings are on the game's page. Under the launcher everything (game files, saves, settings, mods, cache, the
 log) goes into the game's `recompdata` folder, which the launcher backs up and moves with the game.
 
+## Multiplayer
+
+Link Trade and Single / Double Battles work with other players of this port, both locally and over the internet:
+
+- **Local (Nearby player):** players in the same network find each other on their own (LAN, Wi-Fi). Players
+  elsewhere can play this way too over a **VPN** that puts them into one network (WireGuard, Tailscale, ZeroTier,
+  ...); addresses that aren't found on their own can be typed in **F12 → Multiplayer → Connect by IP address**. Works without internet.
+- **Online (Faraway player):** works out of the box: choose *Faraway player* and the same link code. Players meet through public WebTorrent trackers (same game mode and link code) and then play directly with each
+  other, no server in between. **This needs IPv6**: both players need a working public IPv6 connection. Without IPv6,
+  play as a local game over a VPN instead (see above). While searching, your IPv6 address is shared with the trackers
+  and the other player; to play only locally, turn off **Find players online** in the launcher or under
+  **F12 → Multiplayer**.
+
+Details, ports and troubleshooting: [docs/MULTIPLAYER.md](docs/MULTIPLAYER.md).
+
 ## Mods
 
 On the **Mods** page, **Install a mod...** takes the `.zip` / `.rar` / `.7z` as downloaded (Atmosphere LayeredFS
@@ -126,7 +141,8 @@ Mods of the game's code (exefs, IPS, cheats) don't work. Tested with the Brazili
 - Wild battles don't split experience yet
 - Switching to TAA while playing shows one or two black frames
 - The 2x interface shows a few frames of thin stripes during an area change
-- Online features, the Poké Ball Plus and the second player aren't supported
+- Mystery Gift, the Poké Ball Plus and the second player aren't supported (multiplayer: see
+  [Multiplayer](#multiplayer))
 
 Crashes: please open an issue with `lasrecomp.log` ([CONTRIBUTING.md](CONTRIBUTING.md)). What changed in each
 release: [CHANGELOG.md](CHANGELOG.md).

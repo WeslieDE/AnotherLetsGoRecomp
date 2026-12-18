@@ -448,10 +448,67 @@ void input_frame(uint64_t frame) {
     extern void watch_arm(void);
     watch_arm();
     host_test_frame(frame);
-    const char *spec = getenv("LARECOMP_INPUT");
-    if (!spec) return;
     static const char *const names[] = {"A", "B", "X", "Y", "LSTICK", "RSTICK", "L", "R", "ZL", "ZR", "PLUS",
                                         "MINUS", "LEFT", "UP", "RIGHT", "DOWN"};
+    // LARECOMP_CTL=<file>: live presses for tests driven from outside (two games at once: local wireless). Each line
+    // of the file, read and deleted as soon as it appears: "<BUTTON> [frames]" (names above, STICK_UP/DOWN/LEFT/RIGHT),
+    // one after another; the user's own input still counts.
+    uint64_t cb = 0;
+    int32_t clx = 0, cly = 0;
+    {
+        static const char *ctl;
+        static int ctl_init;
+        static struct { char name[16]; int frames; } q[64];
+        static int qn, qpos;
+        static uint64_t q_until, q_gap;
+        if (!ctl_init) { ctl_init = 1; ctl = getenv("LARECOMP_CTL"); }
+        if (ctl && frame % 4 == 0) {
+            FILE *f = fopen(ctl, "r");
+            if (f) {
+                char line[64];
+                while (fgets(line, sizeof line, f) && qn < 64) {
+                    int n = 6;
+                    line[strcspn(line, "\r\n")] = 0;
+                    if (!strncmp(line, "key ", 4)) {  // "key <SDL key name>": a real key press (menus see it)
+                        SDL_Scancode sc = SDL_GetScancodeFromName(line + 4);
+                        push_key(sc, SDL_KMOD_NONE, true), push_key(sc, SDL_KMOD_NONE, false);
+                        continue;
+                    }
+                    if (!strncmp(line, "pad ", 4)) {  // "pad <button>" (bind names: south, rshoulder...): a real press
+                        test_push(1, 1, 1, "sdlpad", line + 4), test_push(2, 1, 1, "sdlpad", line + 4);
+                        continue;
+                    }
+                    if (!strncmp(line, "type ", 5)) { test_push(0, 0, 0, "type", line + 5); continue; }  // typed text
+                    if (sscanf(line, "%15s %d", q[qn].name, &n) >= 1) q[qn].frames = n, qn++;
+                }
+                fclose(f);
+                remove(ctl);
+            }
+        }
+        if (qpos < qn) {
+            if (!q_until) q_until = frame + (uint64_t)q[qpos].frames;
+            if (frame < q_until) {
+                const char *nm = q[qpos].name;
+                if (!strcmp(nm, "STICK_UP")) cly = 32767;
+                else if (!strcmp(nm, "STICK_DOWN")) cly = -32767;
+                else if (!strcmp(nm, "STICK_LEFT")) clx = -32767;
+                else if (!strcmp(nm, "STICK_RIGHT")) clx = 32767;
+                for (int i = 0; i < 16; i++) if (!strcmp(nm, names[i])) cb |= 1ull << i;
+            } else if (!q_gap) {
+                q_gap = frame + 6;  // (released between presses)
+            } else if (frame >= q_gap) {
+                q_until = q_gap = 0;
+                if (++qpos == qn) qpos = qn = 0;
+            }
+        }
+    }
+    const char *spec = getenv("LARECOMP_INPUT");
+    if (!spec) {
+        script_buttons = cb;
+        script_lx = clx;
+        script_ly = cly;
+        return;
+    }
     uint64_t b = 0;
     int32_t lx = 0, ly = 0, rx = 0, ry = 0;
     static char buf[16384];  // (long scripted sessions: the perf walk is ~4 KB)
@@ -507,9 +564,9 @@ void input_frame(uint64_t frame) {
                 (ph >= 42 && ph < 48) || (ph >= 68 && ph < 74) ? 1ull : ph >= 56 && ph < 62 ? 1ull << 13 : 0;
         }
     }
-    script_buttons = b;
-    script_lx = lx;
-    script_ly = ly;
+    script_buttons = b | cb;
+    script_lx = lx + clx;
+    script_ly = ly + cly;
     script_rx = rx;
     script_ry = ry;
 }

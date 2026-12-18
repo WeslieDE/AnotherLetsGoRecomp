@@ -559,7 +559,7 @@ extern "C" void launcher_lg_run(const char *root) {
     long shot_at = getenv("LARECOMP_LAUNCHER_SHOT") ? atol(getenv("LARECOMP_LAUNCHER_SHOT")) : 0, frame = 0;
     bool autoplay = getenv("LARECOMP_LAUNCHER_AUTOPLAY") != NULL, play = false;
     const char *keys_test = getenv("LARECOMP_LAUNCHER_KEYS");
-    enum { TAB_GAME, TAB_GRAPHICS, TAB_IMAGE, TAB_CONTROLS, TAB_MODS, NTABS };
+    enum { TAB_GAME, TAB_GRAPHICS, TAB_IMAGE, TAB_CONTROLS, TAB_MULTI, TAB_MODS, NTABS };
     int tab = getenv("LARECOMP_LAUNCHER_TAB") ? atoi(getenv("LARECOMP_LAUNCHER_TAB")) : keys_test ? TAB_CONTROLS : TAB_GAME;
     bool home = !getenv("LARECOMP_LAUNCHER_TAB") && !keys_test;  // the main menu, or a page (tab)
     int focus_home = 1, focus_page = home ? 0 : 1;  // (the keyboard / controller cursor put on an entry once)
@@ -624,7 +624,7 @@ extern "C" void launcher_lg_run(const char *root) {
         const char *only = T("Only with Eevee 1.0.0 or 1.0.2, or Pikachu 1.0.0, for now.",
                              "Por enquanto só no Eevee 1.0.0 ou 1.0.2, ou no Pikachu 1.0.0.");
         const char *names[NTABS] = {T("Game", "Jogo"), T("Graphics", "Gráficos"), T("Image and sound", "Imagem e som"),
-                                    T("Controls", "Controles"), "Mods"};
+                                    T("Controls", "Controles"), T("Multiplayer", "Multijogador"), "Mods"};
         if (!home) ui_tabs_begin(&tab, NTABS);  // (L1 / R1 on a controller: the page before / after)
         // Esc / B: back to the main menu (not while a list is open; a key being bound takes the press itself)
         if (!home && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId) &&
@@ -659,9 +659,14 @@ extern "C" void launcher_lg_run(const char *root) {
             float x0 = 64 * u, menu_w = 420 * u, title = 54 * u, entry = 29 * u;
             ImFont *tf = fonts.title;
             float y = io.DisplaySize.y * 0.14f;
-            float w1 = tf->CalcTextSizeA(title, FLT_MAX, 0, "LetsGo").x;
-            dl->AddText(tf, title, ImVec2(x0 + 14 * u, y), UI_C_ACCENT, "LetsGo");
-            dl->AddText(tf, title, ImVec2(x0 + 14 * u + w1, y), UI_C_TEXT, "Continue");
+            {  // AnotherLetsGoRecomp: "LetsGo" in the accent
+                float tx = x0 + 14 * u;
+                const char *part[3] = {"Another", "LetsGo", "Recomp"};
+                for (int i = 0; i < 3; i++) {
+                    dl->AddText(tf, title, ImVec2(tx, y), i == 1 ? UI_C_ACCENT : UI_C_TEXT, part[i]);
+                    tx += tf->CalcTextSizeA(title, FLT_MAX, 0, part[i]).x;
+                }
+            }
             y += title * 1.15f;
             dl->AddText(fonts.body, 19 * u, ImVec2(x0 + 14 * u, y), UI_C_MUTED,
                         T("Pokémon: Let's Go, Pikachu! and Eevee!, natively on PC", "Pokémon: Let's Go, Pikachu! e Eevee!, nativo no PC"));
@@ -670,7 +675,7 @@ extern "C" void launcher_lg_run(const char *root) {
             ImGui::BeginGroup();
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 2 * u));
             const char *up[NTABS] = {T("GAME", "JOGO"), T("GRAPHICS", "GRÁFICOS"), T("IMAGE & SOUND", "IMAGEM E SOM"),
-                                     T("CONTROLS", "CONTROLES"), "MODS"};
+                                     T("CONTROLS", "CONTROLES"), T("MULTIPLAYER", "MULTIJOGADOR"), "MODS"};
             // focus_home: 1 Play (or Game while it can't be played), 2 + n the page n's entry (back from it)
             ImGui::BeginDisabled(!ready);
             if (focus_home == 1 && ready) ImGui::SetKeyboardFocusHere();
@@ -790,6 +795,8 @@ extern "C" void launcher_lg_run(const char *root) {
                     ui_page_image_sound();
                 } else if (tab == TAB_CONTROLS) {
                     keys_section();
+                } else if (tab == TAB_MULTI) {
+                    ui_page_multiplayer();
                 } else {
                     mods_section(win, inst);
                 }

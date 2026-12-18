@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- **Local wireless over the network**: Link Trade and Single / Double Battle with a *nearby player* now work between
+  computers in the same LAN or VPN, with nothing to set up. Each game announces itself (UDP 11453: broadcast, plus one
+  packet to every address of a private /24 or smaller network, for VPNs where broadcasts don't pass). The game's
+  `ldn:u` and `bsd:u` are real now (runtime/services/ldn.c, bsd.c); it sees an ordinary local wireless network
+  (169.254.x.y), mapped to the players' real addresses. F12 menu, new **Multiplayer** tab: the games found, this
+  computer's addresses, and addresses to always ask (a friend's, a bigger VPN). Tested with two games on separate
+  network namespaces: battle (LAN broadcast), trade (no broadcast: found by the sweep), battle (/32 addresses: by the
+  typed address), battle over IPv6 only (a typed IPv6 address: the search stays IPv4, a typed IPv6 address works
+  and the game listens on IPv6 too). Details: [docs/MULTIPLAYER.md](docs/MULTIPLAYER.md).
+
 ## 0.7.9 (2026-12-18)
 
 The first release of **AnotherLetsGoRecomp**, the hard fork of Let's Go Recomp by raulzrrs (inactive), with its full history.
