@@ -973,41 +973,6 @@ static const char *tracker_note(const char *item, ImVec4 *col) {
 }
 
 void ui_page_multiplayer(void) {
-    char st[160];
-    lan_status(st, sizeof st);
-    ui_heading(UI_T("Local wireless over the network", "Comunicação local pela rede", "Локальная связь по сети"));
-    ImGui::TextWrapped("%s: %s", UI_T("Status", "Estado", "Состояние"), st);
-    char addrs[12][48];
-    int na = lan_local_addrs(addrs, 12);
-    std::string mine;
-    for (int i = 0; i < na; i++) { if (i) mine += ",  "; mine += addrs[i]; }
-    ImGui::TextWrapped("%s: %s", UI_T("This computer", "Este computador", "Этот компьютер"), na ? mine.c_str() : "-");
-    ui_tip(UI_T("Other players can type one of these addresses if their game doesn't find this one by itself.",
-                "Outros jogadores podem digitar um destes endereços se o jogo deles não achar este sozinho.",
-                "Другие игроки могут ввести один из этих адресов, если их игра не находит эту сама."));
-
-    ui_group_gap();
-    ui_heading(UI_T("Games found", "Jogos encontrados", "Найденные игры"));
-    s_npeers = lan_peers(s_peers, 16);
-    if (!s_npeers)
-        ImGui::TextWrapped("%s", UI_T("None yet. Games in the same network (LAN, or a VPN up to a /24) are found by themselves "
-                                      "within a few seconds; others: add their address below.",
-                                      "Nenhum ainda. Jogos na mesma rede (LAN, ou uma VPN até /24) se acham sozinhos em poucos "
-                                      "segundos; outros: adicione o endereço abaixo.",
-                                      "Пока нет. Игры в одной сети (LAN или VPN до /24) находятся сами за несколько секунд; "
-                                      "для остальных добавьте адрес ниже."));
-    for (int i = 0; i < s_npeers; i++) {
-        const LanPeerInfo *pe = &s_peers[i];
-        const char *what = pe->state == 2 ? UI_T("open for others", "aberto para outros", "ждёт игроков")
-                         : pe->state == 3 ? UI_T("playing", "jogando", "играет")
-                         : pe->state == 1 ? UI_T("in Play with others", "em Jogar com outros", "в «Играть с другими»")
-                                          : UI_T("in the game", "no jogo", "в игре");
-        ui_pill_row();
-        ImGui::AlignTextToFramePadding();
-        ImGui::Text("%s   %s   (%s%s)", pe->name, pe->addr, pe->online ? UI_T("online, ", "online, ", "онлайн, ") : "", what);
-    }
-
-    ui_group_gap();
     ui_heading(UI_T("Connect by IP address", "Conectar por endereço IP", "Подключение по IP-адресу"));
     static char ip[48];
     static int bad;  // frames to show "not found"
@@ -1035,6 +1000,30 @@ void ui_page_multiplayer(void) {
         lan_manual_changed();
     }
 
+    ui_group_gap();
+    ui_heading(UI_T("Games found", "Jogos encontrados", "Найденные игры"));
+    char st[160];
+    lan_status(st, sizeof st);
+    ImGui::TextWrapped("%s: %s", UI_T("Status", "Estado", "Состояние"), st);
+    s_npeers = lan_peers(s_peers, 16);
+    if (!s_npeers)
+        ImGui::TextWrapped("%s", UI_T("None yet. Games in the same network (LAN, or a VPN up to a /24) are found by themselves "
+                                      "within a few seconds; others: add their address above.",
+                                      "Nenhum ainda. Jogos na mesma rede (LAN, ou uma VPN até /24) se acham sozinhos em poucos "
+                                      "segundos; outros: adicione o endereço acima.",
+                                      "Пока нет. Игры в одной сети (LAN или VPN до /24) находятся сами за несколько секунд; "
+                                      "для остальных добавьте адрес выше."));
+    for (int i = 0; i < s_npeers; i++) {
+        const LanPeerInfo *pe = &s_peers[i];
+        const char *what = pe->state == 2 ? UI_T("open for others", "aberto para outros", "ждёт игроков")
+                         : pe->state == 3 ? UI_T("playing", "jogando", "играет")
+                         : pe->state == 1 ? UI_T("in Play with others", "em Jogar com outros", "в «Играть с другими»")
+                                          : UI_T("in the game", "no jogo", "в игре");
+        ui_pill_row();
+        ImGui::AlignTextToFramePadding();
+        ImGui::Text("%s   %s   (%s%s)", pe->name, pe->addr, pe->online ? UI_T("online, ", "online, ", "онлайн, ") : "", what);
+    }
+
     // ---- online
     ui_group_gap();
     ui_heading(UI_T("Online (over the internet)", "Online (pela internet)", "Онлайн (через интернет)"));
@@ -1052,17 +1041,6 @@ void ui_page_multiplayer(void) {
                 "conexão se encontra). Só internet IPv6.",
                 "Пока открыто «Связь > Играть с другими», ищутся игроки повсюду (одинаковый код связи находит друг друга). "
                 "Только интернет по IPv6."));
-    ImGui::PushStyleColor(ImGuiCol_Text, g_settings.online ? UI_GOLD : UI_TEXT);
-    ImGui::TextWrapped("%s", UI_T("Privacy: when this is on and the game looks for players, this computer's public IPv6 address "
-                                  "is sent to the trackers below and to every other player searching at the same time, who then "
-                                  "connect to it directly. On by default; turn it off to play only locally.",
-                                  "Privacidade: com isto ligado, enquanto o jogo procura jogadores, o endereço IPv6 público deste "
-                                  "computador é enviado aos trackers abaixo e a todo outro jogador que procura ao mesmo tempo, que "
-                                  "então se conecta diretamente a ele. Ligado por padrão; desligue para jogar só localmente.",
-                                  "Конфиденциальность: когда это включено и игра ищет игроков, публичный IPv6-адрес этого компьютера "
-                                  "отправляется трекерам ниже и всем другим игрокам, ищущим в то же время, и они подключаются к нему "
-                                  "напрямую. По умолчанию включено; выключите, чтобы играть только локально."));
-    ImGui::PopStyleColor();
     if (g_settings.online) {
         char os[200];
         int s = online_status(os, sizeof os);
