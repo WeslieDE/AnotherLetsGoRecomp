@@ -432,6 +432,8 @@ long input_mark_frame(void) { return g_mark; }
 
 void input_frame(uint64_t frame) {
     g_last_frame = frame;
+    extern void cheats_frame(uint64_t frame);
+    cheats_frame(frame);
     if (g_pad_obj && getenv("LARECOMP_DUMP_PAD") && frame % 600 == 0) {
         const uint8_t *m = (const uint8_t *)(uintptr_t)(g_pad_obj - 0x98);
         LOG("[pad] mgr %llx 4e0=%u 4e4=%u 4e8=%u 548=%#x 54c..=%02x %02x %02x 56c=%02x\n", g_pad_obj - 0x98,
@@ -1020,3 +1022,7 @@ HLE_FUNC("_ZN2nn3hid22GetVibrationDeviceInfoEPNS0_19VibrationDeviceInfoERKNS0_21
     info[0] = 1;        // VibrationDeviceType_LinearResonantActuator
     info[1] = h & 1;    // position: left / right
 }
+
+// The buttons held right now (keyboard, controller, mouse, test scripts; BTN_* bits), whatever the menus do: the
+// cheats' button conditions (runtime/cheats.c)
+uint64_t input_held_buttons(void) { return key_buttons | pad_buttons | script_buttons | mouse_buttons; }

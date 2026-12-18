@@ -1,7 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 (2026-12-18)
 
+- **Cheats**: F12 menu, new **Cheats** tab, every cheat on its own, for Pikachu and Eevee: all shiny, shiny while
+  holding B, pause on a shiny, 6 perfect IVs, infinite HP / PP (your Pokémon), max money, 999 items of every kind and all
+  TMs, catch combo, play as Pikachu or Eevee. The code cheats are compiled into the game as switches at sites found
+  by instruction patterns (runtime/cheat_sites.h, tools/gen.py), so they don't depend on one game version; the bag cheats
+  write the loaded save's data after checking it. While a cheat is on, online play is off and can't be turned on.
 - **Local wireless over the network**: Link Trade and Single / Double Battle with a *nearby player* now work between
   computers in the same LAN or VPN, with nothing to set up. Each game announces itself (UDP 11453: broadcast, plus one
   packet to every address of a private /24 or smaller network, for VPNs where broadcasts don't pass). The game's

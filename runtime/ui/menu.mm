@@ -498,13 +498,24 @@ static void cfg_draw(ImGuiIO &io, float scale) {
     // the title, and the tabs at its right as pills between L and R (a click picks one too)
     ui_title(g_menu_font, M("Settings", "Configurações", "Настройки"));
     ImVec2 t0 = ImGui::GetItemRectMin(), t1 = ImGui::GetItemRectMax();
-    if (!popup && !ui_text_busy()) ui_tabs_begin(&g_cfg_tab, 4);
+    if (!popup && !ui_text_busy()) ui_tabs_begin(&g_cfg_tab, 5);
     {
         const char *names[] = {M("Graphics", "Gráficos", "Графика"), M("Image and sound", "Imagem e som", "Изображение и звук"),
-                               M("Advanced", "Avançado", "Дополнительно"), M("Multiplayer", "Multijogador", "Мультиплеер")};
-        float pad = fh * 0.55f, gap = st.ItemSpacing.x, chip = fh * 0.95f, w[4], total = chip * 2 + gap * 5;
-        for (int t = 0; t < 4; t++) total += w[t] = ImGui::CalcTextSize(names[t]).x + pad * 2;
+                               M("Advanced", "Avançado", "Дополнительно"), M("Multiplayer", "Multijogador", "Мультиплеер"),
+                               M("Cheats", "Trapaças", "Читы")};
+        float pad = fh * 0.55f, gap = st.ItemSpacing.x, chip = fh * 0.95f, w[5], total = chip * 2 + gap * 6;
+        for (int t = 0; t < 5; t++) total += w[t] = ImGui::CalcTextSize(names[t]).x + pad * 2;
         float x = wp.x + ws.x - st.WindowPadding.x - total, y = (t0.y + t1.y) * 0.5f;
+        if (x < t1.x + gap * 2) {  // (a narrow window: the tabs on a line of their own under the title, from its right end)
+            float avail = ws.x - st.WindowPadding.x * 2;
+            if (total > avail) {  // (still too wide: less padding in the pills)
+                float cut = fminf((total - avail) / 10, pad - fh * 0.15f);
+                for (int t = 0; t < 5; t++) w[t] -= cut * 2;
+                total -= cut * 10;
+            }
+            x = fmaxf(t0.x, wp.x + ws.x - st.WindowPadding.x - total);
+            y = t1.y + fh * 0.5f + st.ItemSpacing.y;
+        }
         auto shoulder = [&](float cx, const char *k) {  // L / R: a dark rounded chip
             ImVec2 a(cx, y - fh * 0.36f), b(cx + chip, y + fh * 0.36f), ks = ImGui::CalcTextSize(k);
             dl->AddRectFilled(a, b, UI_C_EDGE, fh * 0.2f);
@@ -513,7 +524,7 @@ static void cfg_draw(ImGuiIO &io, float scale) {
         shoulder(x, "L");
         x += chip + gap;
         ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
-        for (int t = 0; t < 4; t++) {
+        for (int t = 0; t < 5; t++) {
             ImVec2 a(x, y - fh * 0.5f), b(x + w[t], y + fh * 0.5f);
             ImGui::SetCursorScreenPos(a);
             ImGui::PushID(t);
@@ -553,7 +564,8 @@ static void cfg_draw(ImGuiIO &io, float scale) {
     if (g_cfg_tab == 0) ui_page_graphics(ui_graphics_x(NULL, 0), known);
     else if (g_cfg_tab == 1) ui_page_image_sound();
     else if (g_cfg_tab == 2) ui_page_advanced();
-    else ui_page_multiplayer();
+    else if (g_cfg_tab == 3) ui_page_multiplayer();
+    else ui_page_cheats();
     ui_page_end();
     ImGui::PopID();
 

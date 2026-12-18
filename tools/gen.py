@@ -381,6 +381,14 @@ class Module:
         if all_labels:
             labels = set(range(entry, end, 4))
         rando_here = [a for a in range(entry, end, 4) if a - self.base in RANDO_CODE]
+        cheat_here = [a for a in range(entry, end, 4) if a in CHEAT_CODE]
+        if cheat_here:  # (the alternatives' branch targets need labels too)
+            labels = set(labels)
+            for a in cheat_here:
+                for w in CHEAT_CODE[a][1]:
+                    v = self.lifter.lift(w, a)
+                    if v.kind in ('b', 'bcond') and isinstance(v.target, int) and entry <= v.target < end:
+                        labels.add(v.target)
         if rando_here:
             labels = set(labels)
             for a in rando_here:
@@ -403,6 +411,17 @@ class Module:
                     out.append(f'    {"if" if first else "else if"} (rw == {hx(w)}) {{ ' + ' '.join(self.render_single(v, a, jump, refs)) + ' }')
                     first = False
                 out.append('    else { ' + ' '.join(self.render_single(ins, a, jump, refs)) + ' } }')
+                last = 'op'
+                continue
+            if a in CHEAT_CODE:  # cheat site (runtime/cheat_sites.h): the runtime picks the instruction
+                flush()
+                num, alts = CHEAT_CODE[a]
+                out.append(f'    {{ extern uint32_t rt_cheat_word(uint32_t, Cpu *); uint32_t cw = rt_cheat_word({num}, c); (void)cw;')
+                for w in alts:
+                    v = self.lifter.lift(w, a)
+                    out.append(f'    if (cw == {hx(w)}) {{ ' + ' '.join(self.render_single(v, a, jump, refs)) + ' } else')
+                body = [PATCHES[a](self, a)] if a in PATCHES else self.render_single(ins, a, jump, refs)
+                out.append('    { ' + ' '.join(body) + ' } }')
                 last = 'op'
                 continue
             if a in PATCHES:  # hand-written replacement for one instruction (tools/patches.py)
@@ -476,6 +495,33 @@ if _os.path.exists(_rv):
     for _a, _ws in _json.load(open(_rv))['code'].items():
         RANDO_CODE[int(_a, 16)] = [int(_w, 16) for _w in _ws]
 
+# Cheat sites (runtime/cheat_sites.h): instructions of main compiled as a runtime choice (rt_cheat_word, runtime/cheats.c).
+# Found by their pattern in each build (find_cheat_sites); CHEAT_CODE: address -> (site number, alternative words).
+import re as _re
+CHEAT_SITES = []  # (name, pattern, index, [words])
+_ch = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), '..', 'runtime', 'cheat_sites.h')
+if not _os.path.exists(_ch):  # (the release's generator, lasgen: bundled with it, tools/lasgen.spec)
+    import sys as _sys
+    _ch = _os.path.join(getattr(_sys, '_MEIPASS', _os.path.dirname(_os.path.abspath(__file__))), 'cheat_sites.h')
+if _os.path.exists(_ch):
+    for _m in _re.finditer(r'X\((CS_\w+),\s*"([0-9a-f? ]+)",\s*(\d+)((?:,\s*0x[0-9a-fA-F]+|,\s*0)*)\)', open(_ch).read().replace('\\\n', ' ')):
+        _ws = [int(_w, 16) for _w in _re.findall(r'0x[0-9a-fA-F]+', _m.group(4))]
+        CHEAT_SITES.append((_m.group(1), _m.group(2), int(_m.group(3)), [_w for _w in _ws if _w]))
+CHEAT_CODE = {}
+
+
+def find_cheat_sites(m):
+    """The cheat sites in this module's code: each pattern must match exactly once (else that cheat is left out)."""
+    text = ''.join('%08x' % w for w in m.words)
+    for num, (name, pat, idx, alts) in enumerate(CHEAT_SITES):
+        rx = _re.compile('(?=' + pat.replace(' ', '').replace('?', '.') + ')')
+        hits = [h.start() // 8 for h in rx.finditer(text) if h.start() % 8 == 0]
+        if len(hits) != 1:
+            print(f'{m.name}: cheat site {name}: {len(hits)} matches, left out')
+            continue
+        CHEAT_CODE[m.lo + (hits[0] + idx) * 4] = (num, alts)
+    print(f'{m.name}: {len(CHEAT_CODE)}/{len(CHEAT_SITES)} cheat sites')
+
 
 def write_if_changed(path, text):
     """Leaves unchanged chunks untouched so make only recompiles what a patch affected."""
@@ -516,6 +562,8 @@ def main():
         PATCHES.clear()
         PATCHES.update(moved)
         RANDO_CODE.clear()
+    if args.name == 'main':
+        find_cheat_sites(m)
     starts = m.boundaries()
     hle = {}
     if args.hle and os.path.exists(args.hle):

@@ -90,4 +90,5 @@ float ui_graphics_x(const char *const *extra, int n_extra);
 void ui_page_graphics(float x, bool known);
 void ui_page_image_sound(void);
 void ui_page_advanced(void);
-void ui_page_multiplayer(void);  // local wireless over the network, online (runtime/lan.h)
+void ui_page_multiplayer(void);
+void ui_page_cheats(void);       // F12 only: the cheats, each on its own (runtime/cheats.h)  // local wireless over the network, online (runtime/lan.h)

@@ -6,8 +6,8 @@
 
 // Name shown by Task Manager and the file's properties (the window title is RT_APP_NAME, runtime/paths.h)
 1 VERSIONINFO
-FILEVERSION 0,7,9,0
-PRODUCTVERSION 0,7,9,0
+FILEVERSION 0,8,0,0
+PRODUCTVERSION 0,8,0,0
 BEGIN
   BLOCK "StringFileInfo"
   BEGIN
@@ -16,8 +16,8 @@ BEGIN
       VALUE "FileDescription", "AnotherLetsGoRecomp"
       VALUE "ProductName", "AnotherLetsGoRecomp"
       VALUE "OriginalFilename", "lasrecomp.exe"
-      VALUE "FileVersion", "0.7.9"
-      VALUE "ProductVersion", "0.7.9"
+      VALUE "FileVersion", "0.8.0"
+      VALUE "ProductVersion", "0.8.0"
     END
   END
   BLOCK "VarFileInfo"

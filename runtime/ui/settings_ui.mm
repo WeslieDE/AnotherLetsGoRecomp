@@ -15,6 +15,7 @@ extern "C" {
 }
 #include <string>
 #include "../lan.h"
+#include "../cheats.h"
 #include "osk.h"
 
 // ------------------------------------------------------------------ language
@@ -1029,11 +1030,20 @@ void ui_page_multiplayer(void) {
     ui_heading(UI_T("Online (over the internet)", "Online (pela internet)", "Онлайн (через интернет)"));
     const char *lo[] = {UI_T("Find players online", "Procurar jogadores online", "Искать игроков онлайн")};
     float ox = ui_label_x(lo, 1);
-    bool on = g_settings.online;
-    if (ui_toggle("##online", lo[0], ox, &on)) {
+    bool on = g_settings.online, cheating = cheats_any_on();
+    ImGui::BeginDisabled(cheating);
+    if (ui_toggle("##online", lo[0], ox, &on) && !(on && cheating)) {
         g_settings.online = on;
         settings_save();
         online_settings_changed();
+    }
+    ImGui::EndDisabled();
+    if (cheating) {
+        ui_tip(UI_T("Off while cheats are on (F12 > Cheats), so online play stays fair. Switch every cheat off to use it.",
+                    "Desligado enquanto houver trapaças ativas (F12 > Trapaças), para o jogo online ser justo. Desligue todas para usá-lo.",
+                    "Выключено, пока включены читы (F12 > Читы), чтобы онлайн-игра была честной. Выключите все читы, чтобы включить."));
+        ImGui::TextColored(UI_RED_TEXT, "%s", UI_T("Online play is off while cheats are on.", "Jogo online desligado enquanto houver trapaças.",
+                                                   "Онлайн-игра выключена, пока включены читы."));
     }
     ui_tip(UI_T("While Communicate > Play with others is open, players everywhere are looked for (the same link code finds "
                 "each other). IPv6 internet only.",
@@ -1088,4 +1098,98 @@ void ui_page_multiplayer(void) {
         settings_save();
         online_settings_changed();
     }
+}
+
+// ------------------------------------------------------------------ cheats (F12)
+// Every cheat a row of its own (Off / On), grouped; one not in this game's build is greyed out, one whose data isn't
+// loaded yet (no save file open) says so. They act at once; the list is saved with the settings.
+void ui_page_cheats(void) {
+    struct Row { int id; const char *name, *tip; };
+    const Row rows[] = {
+        {CHEAT_SHINY, UI_T("All Pokémon shiny", "Todos os Pokémon brilhantes", "Все покемоны сияющие"),
+         UI_T("Every Pokémon the game makes from now on is shiny: wild ones, gifts, trades.",
+              "Todo Pokémon que o jogo criar daqui em diante é brilhante: selvagens, presentes, trocas.",
+              "Каждый покемон, созданный игрой с этого момента, будет сияющим: дикие, подарки, обмены.")},
+        {CHEAT_SHINY_HOLD_B, UI_T("Shiny while holding B", "Brilhante segurando B", "Сияющий, пока зажата B"),
+         UI_T("Pokémon made while B is held are shiny; the normal odds otherwise.",
+              "Pokémon criados enquanto B está pressionado são brilhantes; senão, a chance normal.",
+              "Покемоны, созданные при зажатой B, сияющие; иначе обычный шанс.")},
+        {CHEAT_SHINY_PAUSE, UI_T("Pause when shiny (A to continue)", "Pausar ao surgir brilhante (A continua)", "Пауза при сияющем (A — дальше)"),
+         UI_T("The game stops the moment a shiny Pokémon is rolled (the picture freezes); press A to go on. For shiny hunting at the normal odds: not with the forced shiny cheats.",
+              "O jogo para no momento em que um Pokémon brilhante é sorteado (a imagem congela); aperte A para continuar. Para caçar brilhantes na chance normal: não com os truques que forçam brilhantes.",
+              "Игра останавливается, как только выпал сияющий покемон (картинка замирает); нажмите A, чтобы продолжить. Для охоты с обычным шансом: не с читами, которые делают сияющими принудительно.")},
+        {CHEAT_IV6, UI_T("Always 6 perfect IVs", "Sempre 6 IVs perfeitos", "Всегда 6 идеальных IV"),
+         UI_T("Pokémon made from now on have the best value (31) in all six stats' IVs.",
+              "Pokémon criados daqui em diante têm o melhor valor (31) nos IVs dos seis atributos.",
+              "У покемонов, созданных с этого момента, все шесть IV максимальны (31).")},
+        {CHEAT_INF_HP, UI_T("Infinite HP (party)", "HP infinito (equipe)", "Бесконечное HP (команда)"),
+         UI_T("Your Pokémon lose no HP in battle.", "Seus Pokémon não perdem HP em batalha.", "Ваши покемоны не теряют HP в бою.")},
+        {CHEAT_INF_PP, UI_T("Infinite PP", "PP infinito", "Бесконечные PP"),
+         UI_T("Your Pokémon's moves use up no PP.", "Os golpes dos seus Pokémon não gastam PP.", "Приёмы ваших покемонов не тратят PP.")},
+        {CHEAT_MONEY, UI_T("Max money", "Dinheiro máximo", "Максимум денег"),
+         UI_T("Your money stays at 9,999,999.", "Seu dinheiro fica em 9.999.999.", "Деньги держатся на 9 999 999.")},
+        {CHEAT_MEDICINE, UI_T("All medicine x999", "Todos os remédios x999", "Все лекарства x999")},
+        {CHEAT_TMS, UI_T("All TMs", "Todas as TMs", "Все TM")},
+        {CHEAT_POWERUPS, UI_T("All power-ups x999", "Todos os power-ups x999", "Все усилители x999")},
+        {CHEAT_CANDIES, UI_T("All candies x999", "Todos os doces x999", "Все конфеты x999")},
+        {CHEAT_CATCH_ITEMS, UI_T("All catching items x999", "Todos os itens de captura x999", "Все предметы для ловли x999"),
+         UI_T("Poké Balls and berries.", "Poké Bolas e frutas.", "Покеболы и ягоды.")},
+        {CHEAT_BATTLE_ITEMS, UI_T("All battle items x999", "Todos os itens de batalha x999", "Все боевые предметы x999")},
+        {CHEAT_COMBO, UI_T("Catch combo", "Combo de captura", "Комбо ловли"),
+         UI_T("The catch combo held at the value below (more shinies and better IVs).",
+              "O combo de captura fixo no valor abaixo (mais brilhantes e IVs melhores).",
+              "Комбо ловли держится на значении ниже (больше сияющих и лучше IV).")},
+        {CHEAT_PLAY_AS, UI_T("Partner Pokémon", "Pokémon parceiro", "Покемон-партнёр"),
+         UI_T("Play as Pikachu or Eevee, whichever game this is (below).",
+              "Jogar com Pikachu ou Eevee, seja qual for este jogo (abaixo).",
+              "Играть за Пикачу или Иви, в какой бы игре вы ни были (ниже).")},
+    };
+    const int n = (int)(sizeof rows / sizeof rows[0]);
+    const char *labels[n + 2];
+    for (int i = 0; i < n; i++) labels[i] = rows[i].name;
+    const char *l_val = UI_T("Combo", "Combo", "Комбо"), *l_as = UI_T("Play as", "Jogar como", "Играть за");
+    labels[n] = l_val, labels[n + 1] = l_as;
+    float x = ui_label_x(labels, n + 2);
+    const char *heads[] = {UI_T("Pokémon", "Pokémon", "Покемоны"), UI_T("Battle", "Batalha", "Бой"),
+                           UI_T("Money and bag", "Dinheiro e mochila", "Деньги и сумка"), UI_T("World", "Mundo", "Мир")};
+    int group = -1;
+    bool changed = false;
+    for (int i = 0; i < n; i++) {
+        const Row &r = rows[i];
+        if (g_cheats[r.id].group != group) {
+            if (group >= 0) ui_group_gap();
+            group = g_cheats[r.id].group;
+            ui_heading(heads[group]);
+        }
+        int st = cheat_status(r.id);
+        bool on = cheat_on(r.id);
+        char id[32];
+        snprintf(id, sizeof id, "##cheat%d", r.id);
+        ImGui::BeginDisabled(st == CHEAT_MISSING);
+        if (ui_toggle(id, r.name, x, &on)) cheat_set(r.id, on), changed = true;
+        ImGui::EndDisabled();
+        const char *tip = r.tip ? r.tip : UI_T("Fills that pouch of the bag (replacing what is in it).",
+                                               "Enche esse bolso da mochila (substituindo o que houver nele).",
+                                               "Заполняет этот карман сумки (заменяя то, что в нём есть).");
+        if (st == CHEAT_MISSING)
+            tip = UI_T("Not available in this version of the game.", "Não disponível nesta versão do jogo.", "Недоступно в этой версии игры.");
+        else if (st == CHEAT_WAITING && on)
+            tip = UI_T("Waits for your save to be loaded (Continue on the title screen).",
+                       "Espera o seu jogo salvo ser carregado (Continuar na tela de título).",
+                       "Ждёт загрузки сохранения (Продолжить на титульном экране).");
+        ui_tip(tip);
+        if (r.id == CHEAT_COMBO && on) {
+            const char *v[] = {"100", "200", "999"};
+            ui_row(l_val, x);
+            if (ui_combo("##combo", &g_cheat_combo, v, 3)) cheat_options_changed(), changed = true;
+            ui_tip(rows[i].tip);
+        }
+        if (r.id == CHEAT_PLAY_AS && on) {
+            const char *v[] = {"Pikachu", "Eevee"};
+            ui_row(l_as, x);
+            if (ui_combo("##playas", &g_cheat_play_as, v, 2)) cheat_options_changed(), changed = true;
+            ui_tip(rows[i].tip);
+        }
+    }
+    if (changed) settings_save();
 }

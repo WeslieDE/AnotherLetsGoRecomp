@@ -97,6 +97,7 @@ typedef struct {
     bool online;
     char online_trackers[512];  // ws:// / wss:// tracker URLs, ',' between (all used at once)
     char online_stun[256];      // STUN servers host:port, ',' between (this computer's public IPv6 address)
+    char cheats[512];    // the cheats switched on (F12 > Cheats: runtime/cheats.c), ',' between, <key>[:<option>]
     char mod[1024];      // the active mods (mods/<name>/), '|' between them, the first one's files win; empty = none (runtime/mods.h)
 } Settings;
 

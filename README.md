@@ -128,6 +128,21 @@ Link Trade and Single / Double Battles work with other players of this port, bot
 
 Details, ports and troubleshooting: [docs/MULTIPLAYER.md](docs/MULTIPLAYER.md).
 
+## Cheats
+
+**F12 → Cheats** has cheats you can turn on one at a time, for Let's Go Pikachu and Let's Go Eevee:
+
+- **Pokémon:** all Pokémon shiny, shiny while holding B, pause when a shiny is rolled (A to continue), always 6 perfect IVs
+- **Battle:** infinite HP and infinite PP for your own Pokémon
+- **Money and bag:** max money, 999 of every medicine, power-up, catching and battle item and candy, all TMs
+- **World:** catch combo (100 / 200 / 999), play as Pikachu or Eevee
+
+The code cheats are found in the game by their instructions, not by fixed addresses, so they work on every version;
+a cheat the game version doesn't have is greyed out. The money and bag cheats wait until your save is loaded.
+**While any cheat is on, online play is off** and can't be turned on, so online battles and trades stay fair; turn
+all cheats off to play online again. Local play (LAN / VPN) is not affected. Cheats change your save once you save,
+so back it up first.
+
 ## Mods
 
 On the **Mods** page, **Install a mod...** takes the `.zip` / `.rar` / `.7z` as downloaded (Atmosphere LayeredFS

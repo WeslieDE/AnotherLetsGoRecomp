@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "cheats.h"
 #include "hle.h"
 #include "input_bind.h"
 #include "paths.h"
@@ -69,9 +70,10 @@ static void parse_line(const char *line) {
     char val[1100];  // (the mods list can be long)
     if (sscanf(line, " %63[^= ] = %1099[^\n]", key, val) < 1) return;
     if (!strcmp(key, "game_lang") || !strcmp(key, "mod") || !strcmp(key, "lan_peers") || !strcmp(key, "online_trackers") ||
-        !strcmp(key, "online_stun")) {  // (may be empty)
+        !strcmp(key, "online_stun") || !strcmp(key, "cheats")) {  // (may be empty)
         if (sscanf(line, " %63[^= ] = %1099[^\n]", key, val) != 2) val[0] = 0;
         if (!strcmp(key, "online_trackers")) strlcpy(g_settings.online_trackers, val, sizeof g_settings.online_trackers);
+        else if (!strcmp(key, "cheats")) strlcpy(g_settings.cheats, val, sizeof g_settings.cheats);
         else if (!strcmp(key, "online_stun")) strlcpy(g_settings.online_stun, val, sizeof g_settings.online_stun);
         else if (key[0] == 'g') strlcpy(g_settings.game_lang, val, sizeof g_settings.game_lang);
         else if (key[0] == 'l') strlcpy(g_settings.lan_peers, val, sizeof g_settings.lan_peers);
@@ -256,6 +258,7 @@ void settings_load(void) {
     if (g_settings.volume < 0) g_settings.volume = 0;
     if (g_settings.volume > 2) g_settings.volume = 2;
     settings_clamp_color();
+    cheats_load_settings();
     LOG("[settings] loaded %s\n", SETTINGS_FILE);
 }
 
@@ -321,6 +324,7 @@ void settings_save(void) {
     fprintf(f, "online = %d\n", g_settings.online);
     fprintf(f, "online_trackers = %s\n", g_settings.online_trackers);
     fprintf(f, "online_stun = %s\n", g_settings.online_stun);
+    fprintf(f, "cheats = %s\n", g_settings.cheats);
     bind_settings_save(f);
     fclose(f);
 }
