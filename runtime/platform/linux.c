@@ -19,7 +19,6 @@
 #include <unistd.h>
 
 #include "../platform.h"
-#include "../gamelib.h"
 #include "../paths.h"
 
 #ifndef MAP_FIXED_NOREPLACE
@@ -109,22 +108,8 @@ static void log_to_file_without_terminal(void) {
     setenv("LASRECOMP_LOG_APPEND", "1", 1);
 }
 
-#if defined(__x86_64__)
-// The recompiled game code is built for x86-64-v3 (AVX2, FMA, BMI2) or, without it, x86-64-v2 (gamelib_cpu_level):
-// below that, say so instead of crashing with an illegal instruction.
-static void require_cpu(void) {
-    if (gamelib_cpu_x86_level() >= 2) return;  // (CPUID itself, see gamelib.h)
-    fprintf(stderr, "FATAL: " RT_APP_NAME " needs a CPU with SSE4.2 (Intel Nehalem / 2008 or newer, AMD Bulldozer / 2011 "
-                    "or newer).\n");
-    exit(1);
-}
-#else
-static void require_cpu(void) {}
-#endif
-
 void plat_init(void) {
     log_to_file_without_terminal();
-    require_cpu();
 }
 
 // (inside an AppImage: the binary in its mount, which stays mounted while this process lives - re-exec included)

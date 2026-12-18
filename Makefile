@@ -37,7 +37,8 @@ EXE_NAME  ?= lasrecomp
 CC       := clang $(CROSS)
 CXX      := clang++ $(CROSS)
 IMGUI    := third_party/imgui
-GENFLAGS := -O1 -fno-strict-aliasing -Wno-return-type -Wno-unused-label -fvisibility=hidden -Iruntime
+# -g0: no debug info in the game code (zig cc adds it by default: a library several times larger, a slower build)
+GENFLAGS := -O1 -g0 -fno-strict-aliasing -Wno-return-type -Wno-unused-label -fvisibility=hidden -Iruntime
 
 # The game code (made by `make gen` from your own game files) is its own library next to the app (runtime/gamelib.h);
 # the app itself holds none of it
@@ -70,8 +71,8 @@ IMGUI_OBJ += $(B)/imgui/imgui_impl_vulkan.o
 UIFLAGS  := -x c++  # the .mm UI sources are plain C++
 GAMELIB  := $(B)/lasgame.so
 $(B)/rt/nvn/vulkan/fsr3.o: CXXFLAGS += -fdeclspec  # (the FidelityFX headers' __declspec; FSR 3.1 is Windows-only: FSR 1 here)
-GAMELIB_LDFLAGS := -shared -fuse-ld=lld  # (the runtime functions it calls: the app's own, -rdynamic)
-GAMELIB_SHARED := -shared
+GAMELIB_LDFLAGS := -shared -fuse-ld=lld -Wl,--strip-debug  # (the runtime functions it calls: the app's own, -rdynamic)
+GAMELIB_SHARED := -shared -Wl,--strip-debug  # (no debug info from zig's own runtime either)
 else
 EXE      := $(B)/$(EXE_NAME).exe
 DEPINC   := $(if $(DEPS),-I$(DEPS)/include)
