@@ -29,6 +29,9 @@ static __thread uint64_t bypass;  // rt_call_original: the next entry of this fu
 // running build (rt_fnhook_set_build, before each boot; an unknown build gets none). Hooks at addresses the user gave
 // (LARECOMP_HOOK_DUMP) are taken as they are.
 static const uint64_t k_pikachu_100[][2] = {
+    // (coop.c: online co-op)
+    {0x70002f8bb0, 0x70002f8b80}, {0x70002f7a20, 0x70002f79f0}, {0x7000245750, 0x7000245720}, {0x700024a390, 0x700024a360},
+    {0x7000248e60, 0x7000248e30}, {0x700024aa00, 0x700024a9d0}, {0x70001938c0, 0x7000193890}, {0x700026cf40, 0x700026cf10}, {0x70005eda20, 0x70005ed9c0}, {0x70005eda30, 0x70005ed9d0}, {0x700018fdd0, 0x700018fda0}, {0x70005f6210, 0x70005f61b0},
     {0x700011ece0, 0x700011ecb0}, {0x700011ee50, 0x700011ee20}, {0x700017f0a0, 0x700017f070},
     {0x70002185d0, 0x70002185a0}, {0x70002186a0, 0x7000218670}, {0x7000289ac0, 0x7000289a90},
     {0x7000289b40, 0x7000289b10}, {0x7000289f60, 0x7000289f30}, {0x7000289fd0, 0x7000289fa0},
@@ -50,6 +53,8 @@ static const uint64_t k_pikachu_100[][2] = {
     {0x70007de080, 0x70007de0b0}, {0x7000a5c350, 0x7000a5c360}, {0x7000aaf230, 0x7000aaf240}, {0x7000319bc0, 0x7000319b90}, {0x70007de440, 0x70007de470}, {0x70009f7300, 0x70009f7310},
     {0x7000a7e090, 0x7000a7e0a0}, {0x7000a99b40, 0x7000a99b50}, {0x7000a9c700, 0x7000a9c710}, {0x700016d060, 0x700016d030}, {0x700017f280, 0x700017f250},
     {0x700001b910, 0x700001b910}, {0x700001b970, 0x700001b970}, {0x7000032260, 0x7000032260},  // (file_heap.c: the game's heaps, file reads)
+    {0x7000afc5c0, 0x7000afc5d0}, {0x7000afc810, 0x7000afc820},  // (coop.c: the players' models; found by their code)
+    {0x7000244920, 0x70002448f0}, {0x7000244440, 0x7000244410}, {0x7000724950, 0x70007248f0}, {0x70002440a0, 0x7000244070}, {0x7000303c50, 0x7000303c20}, {0x7000246170, 0x7000246140}, {0x7000b27990, 0x7000b279a0},  // (coop.c: the walking Pokémon)
 };
 // Let's Go Eevee 1.0.2 (the update: the code moved by up to -0x130; the data, globals and GOT slots are where they
 // were). The four not unique by addrmap (two destructors, the factory, the frame constructor) by their neighbours' offset,
@@ -85,6 +90,8 @@ static const uint64_t (*build_table(size_t *n))[2] {
     *n = 0;
     return NULL;
 }
+
+int rt_build(void) { return g_build; }  // GAME_BUILD_* of the running game (-1 before the first boot)
 
 uint64_t rt_addr(uint64_t eevee) {
     if (g_build == GAME_BUILD_EEVEE_100 || g_build < 0) return eevee;

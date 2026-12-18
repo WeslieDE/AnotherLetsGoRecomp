@@ -79,7 +79,7 @@ enum { DR_NONE, DR_USER, DR_SYSTEM, DR_DESTROYED_BY_USER, DR_DESTROYED_BY_SYSTEM
 // ------------------------------------------------------------------ the wire (little-endian)
 #define PKT_MAGIC 0x4e4c474cu  // "LGLN"
 #define PKT_VERSION 2  // (2: real addresses IPv6-sized)
-enum { P_HELLO = 1, P_PROBE, P_OFFER, P_JOIN, P_ACCEPT, P_REJECT, P_NETINFO, P_ALIVE, P_LEAVE, P_NEX };  // (P_NEX: online play's game servers, runtime/nex.c)
+enum { P_HELLO = 1, P_PROBE, P_OFFER, P_JOIN, P_ACCEPT, P_REJECT, P_NETINFO, P_ALIVE, P_LEAVE, P_NEX, P_COOP };  // (P_NEX: online play's game servers, runtime/nex.c; P_COOP: runtime/hle/coop.c)
 #pragma pack(push, 1)
 typedef struct { uint32_t magic; uint16_t version, type; uint64_t from; uint16_t port, u; } PktHdr;  // port: its control socket's
 typedef struct { PktHdr h; char name[33]; uint8_t state, count, max, reply; uint64_t lcid; } PktHello;
@@ -497,6 +497,9 @@ static void on_packet(const uint8_t *buf, int n, const LanAddr *ip, uint16_t por
     case P_NEX:
         nex_on_peer(h->from, buf + sizeof(PktHdr), (size_t)n - sizeof(PktHdr));
         break;
+    case P_COOP:
+        coop_on_packet(h->from, buf + sizeof(PktHdr), (size_t)n - sizeof(PktHdr));
+        break;
     case P_HELLO:
         if (n < (int)sizeof(PktHello)) return;
         {
@@ -778,14 +781,14 @@ bool lan_vip_is_local_subnet(uint32_t vip) {
     return r;
 }
 // ------------------------------------------------------------------ for nex.c (online play: the game servers' messages)
-bool lan_peer_send(uint64_t id, const void *p, size_t n) {
+static bool peer_send_type(uint64_t id, int type, const void *p, size_t n) {
     uint8_t b[1400];
     if (n > sizeof b - sizeof(PktHdr)) return false;
     pthread_mutex_lock(&L.mu);
     bool ok = false;
     for (int i = 0; i < L.npeers; i++)
         if (L.peers[i].id == id && now_ms() - L.peers[i].seen < 15000) {
-            hdr((PktHdr *)b, P_NEX);
+            hdr((PktHdr *)b, type);
             memcpy(b + sizeof(PktHdr), p, n);
             send_to(&L.peers[i].ip, L.peers[i].port, b, sizeof(PktHdr) + n);
             ok = true;
@@ -794,6 +797,8 @@ bool lan_peer_send(uint64_t id, const void *p, size_t n) {
     pthread_mutex_unlock(&L.mu);
     return ok;
 }
+bool lan_peer_send(uint64_t id, const void *p, size_t n) { return peer_send_type(id, P_NEX, p, n); }
+bool lan_coop_send(uint64_t id, const void *p, size_t n) { return peer_send_type(id, P_COOP, p, n); }
 int lan_peer_ids(uint64_t *ids, int max) {  // the other games heard in the last 10 s
     pthread_mutex_lock(&L.mu);
     int n = 0;

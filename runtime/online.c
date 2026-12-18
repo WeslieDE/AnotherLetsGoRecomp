@@ -65,6 +65,8 @@ static struct {
     // the search
     uint64_t active_until;
     bool active;
+    // online co-op (runtime/hle/coop.c): its torrent while set
+    char coop_hash[21];
 } O = {.mu = PTHREAD_MUTEX_INITIALIZER};
 
 static uint64_t now_ms(void) {
@@ -235,7 +237,7 @@ static bool make_sdp(char *out, size_t n) {  // (O.mu not held) false: no IPv6 a
     return k < (int)n;
 }
 // Another player's SDP -> its addresses to ldn.c. false: not this game's (or its own)
-static bool take_sdp(const char *sdp, const char *what) {
+static bool take_sdp(const char *sdp, const char *what, bool coop) {
     char line[256];
     uint64_t id = 0;
     bool ours = false;
@@ -270,6 +272,7 @@ static bool take_sdp(const char *sdp, const char *what) {
     LOG("[online] %s from %016llx: %s:%u%s\n", what, (unsigned long long)id, lan_addr_str(&a[0], b), pt[0],
         na > 1 ? " (+ more)" : "");
     for (int i = 0; i < na; i++) lan_online_peer(&a[i], pt[i], id);
+    if (coop) coop_on_found(id);
     return true;
 }
 
@@ -352,7 +355,7 @@ bool online_on_stun(const uint8_t *b, int n) {
 }
 
 // ------------------------------------------------------------------ the trackers
-static bool send_announce(WsConn *c, const char *event) {  // (with offers carrying our addresses)
+static bool send_announce(WsConn *c, const char *event, const char *hash) {  // (with offers carrying our addresses)
     static char msg[8192];
     char sdp[1024], esdp[1400], oid[21];
     bool have = event && !strcmp(event, "stopped") ? false : make_sdp(sdp, sizeof sdp);
@@ -360,7 +363,7 @@ static bool send_announce(WsConn *c, const char *event) {  // (with offers carry
     int k = snprintf(msg, sizeof msg,
                      "{\"action\":\"announce\",\"info_hash\":\"%s\",\"peer_id\":\"%s\",\"numwant\":%d,\"uploaded\":0,"
                      "\"downloaded\":0,\"left\":0%s%s%s,\"offers\":[",
-                     INFO_HASH, O.peer_id, have ? OFFERS : 0, event ? ",\"event\":\"" : "", event ? event : "", event ? "\"" : "");
+                     hash, O.peer_id, have ? OFFERS : 0, event ? ",\"event\":\"" : "", event ? event : "", event ? "\"" : "");
     pthread_mutex_unlock(&O.mu);
     if (have) {
         jesc(esdp, sizeof esdp, sdp);
@@ -383,7 +386,15 @@ static void on_message(WsConn *c, Tracker *t, const char *m, int *interval) {
         LOG("[online] %s: %s\n", t->url, v);
         return;
     }
-    if (json_get(m, "info_hash", NULL, v, sizeof v) && strcmp(v, INFO_HASH)) return;
+    char hash[24] = INFO_HASH;
+    bool coop = false;
+    if (json_get(m, "info_hash", NULL, v, sizeof v)) {
+        pthread_mutex_lock(&O.mu);
+        coop = O.coop_hash[0] && !strcmp(v, O.coop_hash);
+        pthread_mutex_unlock(&O.mu);
+        if (!coop && strcmp(v, INFO_HASH)) return;
+        snprintf(hash, sizeof hash, "%s", v);
+    }
     if (json_get(m, "interval", NULL, v, sizeof v) && atoi(v) > 0) *interval = atoi(v);
     char a[16] = "", b[16] = "";
     bool ca = json_get(m, "complete", NULL, a, sizeof a), cb = json_get(m, "incomplete", NULL, b, sizeof b);
@@ -394,7 +405,7 @@ static void on_message(WsConn *c, Tracker *t, const char *m, int *interval) {
     }
     if (!json_get(m, "peer_id", NULL, pid, sizeof pid) || !strcmp(pid, O.peer_id)) return;
     if (json_get(m, "offer", "sdp", v, sizeof v) && json_get(m, "offer_id", NULL, oid, sizeof oid)) {
-        if (!take_sdp(v, "offer")) return;
+        if (!take_sdp(v, coop ? "co-op offer" : "offer", coop)) return;
         char sdp[1024], esdp[1400], epid[128], eoid[128];
         if (!make_sdp(sdp, sizeof sdp)) return;
         jesc(esdp, sizeof esdp, sdp);
@@ -404,10 +415,10 @@ static void on_message(WsConn *c, Tracker *t, const char *m, int *interval) {
         int k = snprintf(msg, sizeof msg,
                          "{\"action\":\"announce\",\"info_hash\":\"%s\",\"peer_id\":\"%s\",\"to_peer_id\":\"%s\",\"offer_id\":\"%s\","
                          "\"answer\":{\"type\":\"answer\",\"sdp\":\"%s\"}}",
-                         INFO_HASH, O.peer_id, epid, eoid, esdp);
+                         hash, O.peer_id, epid, eoid, esdp);
         if (k < (int)sizeof msg) ws_send_text(c, msg, (size_t)k);
     } else if (json_get(m, "answer", "sdp", v, sizeof v)) {
-        take_sdp(v, "answer");
+        take_sdp(v, coop ? "co-op answer" : "answer", coop);
     }
 }
 
@@ -415,19 +426,26 @@ static void *tracker_thread(void *arg) {
     Tracker *t = (Tracker *)arg;
     WsConn *c = NULL;
     int gen = -1, interval = 0, backoff = 5000;
-    uint64_t retry_at = 0, next = 0;
-    char url[sizeof t->url];
+    uint64_t retry_at = 0, next = 0, coop_next = 0;
+    char url[sizeof t->url], coop[21] = "", coop_sent[21] = "";  // (the co-op torrent: wanted, last announced)
+    bool search_sent = false;
     for (;;) {
         pthread_mutex_lock(&O.mu);
-        bool want = O.active && g_settings.online && t->url[0];
+        bool search = O.active && g_settings.online;
+        snprintf(coop, sizeof coop, "%s", O.coop_hash);
+        bool want = (search || coop[0]) && t->url[0];
         bool moved = t->gen != gen;
         snprintf(url, sizeof url, "%s", t->url);
         pthread_mutex_unlock(&O.mu);
         if (c && (!want || moved)) {
-            send_announce(c, "stopped");
+            if (search_sent) send_announce(c, "stopped", INFO_HASH);
+            if (coop_sent[0]) send_announce(c, "stopped", coop_sent);
             ws_close(c);
             c = NULL;
         }
+        if (!c) search_sent = false, coop_sent[0] = 0;
+        if (c && search_sent && !search) send_announce(c, "stopped", INFO_HASH), search_sent = false, next = 0;
+        if (c && coop_sent[0] && strcmp(coop_sent, coop)) send_announce(c, "stopped", coop_sent), coop_sent[0] = 0, coop_next = 0;
         if (moved) gen = t->gen, retry_at = 0, backoff = 5000;
         if (!want) {
             pthread_mutex_lock(&O.mu);
@@ -452,23 +470,26 @@ static void *tracker_thread(void *arg) {
                 backoff = backoff < 120000 ? backoff * 2 : 120000;
             } else {
                 t->state = ONLINE_T_CONNECTED, t->err[0] = 0;
-                backoff = 5000, next = 0, interval = 0;
+                backoff = 5000, next = 0, coop_next = 0, interval = 0;
             }
             pthread_mutex_unlock(&O.mu);
             if (!c) { LOG("[online] %s: %s\n", url, err); continue; }
             LOG("[online] tracker %s connected\n", url);
         }
-        if (now >= next) {
-            pthread_mutex_lock(&O.mu);
-            bool have = O.pub_time != 0;
-            pthread_mutex_unlock(&O.mu);
-            if (have || lan_global_v6(NULL, 0) > 0) {
-                if (!send_announce(c, next ? NULL : "started")) { ws_close(c), c = NULL; retry_at = now + 5000; continue; }
-                int ms = interval > 0 && interval * 1000 < ANNOUNCE_MS ? interval * 1000 : ANNOUNCE_MS;
-                next = now + (uint64_t)ms;
-            } else {
-                next = 0;  // (no address yet: STUN is still asking)
-            }
+        pthread_mutex_lock(&O.mu);
+        bool have = O.pub_time != 0;
+        pthread_mutex_unlock(&O.mu);
+        have = have || lan_global_v6(NULL, 0) > 0;  // (no address yet: STUN is still asking)
+        int ms = interval > 0 && interval * 1000 < ANNOUNCE_MS ? interval * 1000 : ANNOUNCE_MS;
+        if (search && have && now >= next) {
+            if (!send_announce(c, search_sent ? NULL : "started", INFO_HASH)) { ws_close(c), c = NULL; retry_at = now + 5000; continue; }
+            search_sent = true;
+            next = now + (uint64_t)ms;
+        }
+        if (coop[0] && have && now >= coop_next) {
+            if (!send_announce(c, coop_sent[0] ? NULL : "started", coop)) { ws_close(c), c = NULL; retry_at = now + 5000; continue; }
+            snprintf(coop_sent, sizeof coop_sent, "%s", coop);
+            coop_next = now + (uint64_t)ms;
         }
         char *m = NULL;
         int r = ws_recv(c, &m, 250);
@@ -516,7 +537,7 @@ static void *online_thread(void *arg) {
         bool was = O.active;
         O.active = g_settings.online && t < O.active_until;
         if (O.active != was) LOG("[online] search %s\n", O.active ? "started" : "stopped");
-        bool stun = O.active && (!O.stun_sent || t - O.stun_sent > (O.pub_time ? STUN_MS : 3000u));
+        bool stun = (O.active || O.coop_hash[0]) && (!O.stun_sent || t - O.stun_sent > (O.pub_time ? STUN_MS : 3000u));
         pthread_mutex_unlock(&O.mu);
         if (stun) stun_ask();
         sleep_ms(250);
@@ -550,11 +571,19 @@ void online_search(void) {
     pthread_mutex_unlock(&O.mu);
 }
 
+void online_coop_set(const char *hash) {
+    online_start();
+    pthread_mutex_lock(&O.mu);
+    if (strcmp(O.coop_hash, hash ? hash : "")) LOG("[online] co-op torrent %s\n", hash ? "on" : "off");
+    snprintf(O.coop_hash, sizeof O.coop_hash, "%s", hash ? hash : "");
+    pthread_mutex_unlock(&O.mu);
+}
+
 void online_settings_changed(void) {
     online_start();
     pthread_mutex_lock(&O.mu);
     load_trackers();
-    if (!g_settings.online) O.pub_time = 0, O.stun_sent = 0;
+    if (!g_settings.online && !O.coop_hash[0]) O.pub_time = 0, O.stun_sent = 0;
     pthread_mutex_unlock(&O.mu);
 }
 

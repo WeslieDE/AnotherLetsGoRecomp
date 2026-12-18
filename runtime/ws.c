@@ -85,10 +85,10 @@ static void random_bytes(void *p, size_t n) {
     for (; got < n; got++) b[got] = (uint8_t)(now_ms() * 2654435761u + (++ctr) * 40503u + got);
 }
 
-// SHA-1 and base64 (only for Sec-WebSocket-Accept)
-static void sha1(const uint8_t *d, size_t n, uint8_t out[20]) {
+// SHA-1 (Sec-WebSocket-Accept, runtime/hle/coop.c's HMAC) and base64
+void ws_sha1(const uint8_t *d, size_t n, uint8_t out[20]) {
     uint32_t h[5] = {0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0};
-    uint8_t buf[256];  // (inputs here are ~60 bytes)
+    uint8_t buf[2048];  // (inputs here are up to ~1.5 KB: a co-op message with the HMAC's key block)
     size_t pl = ((n + 8) / 64 + 1) * 64;
     if (pl > sizeof buf) { memset(out, 0, 20); return; }
     memset(buf, 0, pl);
@@ -138,7 +138,7 @@ void ws_accept_key(const char *key, char out[32]) {
     char in[128];
     uint8_t h[20];
     snprintf(in, sizeof in, "%s258EAFA5-E914-47DA-95CA-C5AB0DC85B11", key);
-    sha1((const uint8_t *)in, strlen(in), h);
+    ws_sha1((const uint8_t *)in, strlen(in), h);
     base64(h, 20, out);
 }
 
@@ -848,7 +848,7 @@ WsConn *ws_connect(const char *url, int timeout_ms, char *err, int errlen) {
         char cat[80];
         uint8_t dg[20];
         snprintf(cat, sizeof cat, "%s258EAFA5-E914-47DA-95CA-C5AB0DC85B11", key);
-        sha1((const uint8_t *)cat, strlen(cat), dg);
+        ws_sha1((const uint8_t *)cat, strlen(cat), dg);
         base64(dg, 20, expect);
     }
     int rl = snprintf(req, sizeof req,

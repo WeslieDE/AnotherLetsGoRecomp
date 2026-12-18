@@ -283,6 +283,11 @@ void input_handle_event(const SDL_Event *e) {
 // that angle, 0 = right, 90 = up).
 static _Atomic uint64_t script_buttons;
 static _Atomic int32_t script_lx, script_ly, script_rx, script_ry;
+static _Atomic uint64_t g_p2_script_buttons;
+static _Atomic int32_t g_p2_script_lx, g_p2_script_ly;
+static _Atomic int g_p2_script_shake;
+void input_p2_connect(bool on);
+bool g_p2_shake;
 
 // Tests of the bindings, through them like a real player:
 // LARECOMP_HOST_INPUT="frame:key:<SDL key name>:frames,frame:pad:<button>:frames,..." holds a host key / controller
@@ -453,8 +458,8 @@ void input_frame(uint64_t frame) {
     // LARECOMP_CTL=<file>: live presses for tests driven from outside (two games at once: local wireless). Each line
     // of the file, read and deleted as soon as it appears: "<BUTTON> [frames]" (names above, STICK_UP/DOWN/LEFT/RIGHT),
     // one after another; the user's own input still counts.
-    uint64_t cb = 0;
-    int32_t clx = 0, cly = 0;
+    uint64_t cb = 0, p2cb = 0;
+    int32_t clx = 0, cly = 0, p2lx = 0, p2ly = 0, p2shake = 0;
     {
         static const char *ctl;
         static int ctl_init;
@@ -494,6 +499,16 @@ void input_frame(uint64_t frame) {
                 else if (!strcmp(nm, "STICK_LEFT")) clx = -32767;
                 else if (!strcmp(nm, "STICK_RIGHT")) clx = 32767;
                 for (int i = 0; i < 16; i++) if (!strcmp(nm, names[i])) cb |= 1ull << i;
+                if (!strncmp(nm, "P2_", 3)) {  // the second controller (g_p2_on): P2_A, P2_STICK_UP ...
+                    for (int i = 0; i < 16; i++) if (!strcmp(nm + 3, names[i])) p2cb |= 1ull << i;
+                    if (!strcmp(nm + 3, "STICK_UP")) p2ly = 32767;
+                    else if (!strcmp(nm + 3, "STICK_DOWN")) p2ly = -32767;
+                    else if (!strcmp(nm + 3, "STICK_LEFT")) p2lx = -32767;
+                    else if (!strcmp(nm + 3, "STICK_RIGHT")) p2lx = 32767;
+                    else if (!strcmp(nm + 3, "SHAKE")) p2shake = 1;
+                    else if (!strcmp(nm + 3, "OFF")) input_p2_connect(false);
+                    else if (!strcmp(nm + 3, "ON")) input_p2_connect(true);
+                }
             } else if (!q_gap) {
                 q_gap = frame + 6;  // (released between presses)
             } else if (frame >= q_gap) {
@@ -502,6 +517,7 @@ void input_frame(uint64_t frame) {
             }
         }
     }
+    g_p2_script_buttons = p2cb, g_p2_script_lx = p2lx, g_p2_script_ly = p2ly, g_p2_script_shake = p2shake;
     const char *spec = getenv("LARECOMP_INPUT");
     if (!spec) {
         script_buttons = cb;
@@ -582,11 +598,64 @@ static int32_t clamp_axis(int32_t v) { return v > 32767 ? 32767 : v < -32767 ? -
 // {int64 sampling, u64 buttons, AnalogStick L {x,y}, AnalogStick R {x,y}, u32 attributes}
 static uint32_t npad_id_used(uint32_t *style);  // (below: which controller the player has)
 
+// A second controller (npad id 1, a single Joy-Con), for the game's own two-player play: LARECOMP_P2=1 or the co-op
+// (g_p2_on). Its state: g_p2_buttons / g_p2_lx / g_p2_ly (co-op) plus the test script's P2_ presses.
+bool g_p2_on;
+uint64_t g_p2_buttons;
+int32_t g_p2_lx, g_p2_ly;
+static bool p2_on(void) {
+    static int env = -1;
+    if (env < 0) env = getenv("LARECOMP_P2") != NULL, g_p2_on |= env;
+    return g_p2_on;
+}
+static void style_events_signal(void);  // (below)
+// Connects / disconnects the second controller (co-op: the other player near or not); the game hears of it through
+// the style set update events.
+// A second player of this computer's own (a second real controller in the game's two-player play): co-op pauses
+// while there is one (runtime/hle/coop.c). The PC's controllers all appear as the one first controller so far, so
+// never yet.
+bool input_local_p2_present(void) { return false; }
+void input_p2_connect(bool on) {
+    p2_on();
+    if (g_p2_on == on) return;
+    g_p2_on = on;
+    LOG("[input] second controller %s\n", on ? "connected" : "disconnected");
+    style_events_signal();
+}
+#define P2_NPAD_ID 1u
+#define P2_STYLE (1u << 4)  // JoyRight
+
 static void fill_state(Cpu *c) {
     uint8_t *s = (uint8_t *)(uintptr_t)c->x[0];
     uint32_t id = *(uint32_t *)(uintptr_t)c->x[1];
     memset(s, 0, 0x28);
     *(int64_t *)s = ++sampling;
+    {   static uint32_t seen[16]; static int ns;
+        int k = 0; while (k < ns && seen[k] != id) k++;
+        if (k == ns && ns < 16) { seen[ns++] = id; LOG("[input] state asked for npad id %#x (lr %llx)\n", id, (unsigned long long)c->x[30]); } }
+    if (id == P2_NPAD_ID && p2_on() && id != npad_id_used(NULL)) {
+        uint64_t b = g_p2_buttons | g_p2_script_buttons;
+        int32_t lx = clamp_axis(g_p2_lx + g_p2_script_lx), ly = clamp_axis(g_p2_ly + g_p2_script_ly);
+        if (lx < -16000) b |= 1ull << 16;
+        if (ly > 16000) b |= 1ull << 17;
+        if (lx > 16000) b |= 1ull << 18;
+        if (ly < -16000) b |= 1ull << 19;
+        // (a right Joy-Con reports its stick as the right one; held sideways, the game turns it itself)
+        if (lx < -16000) b |= 1ull << 20;
+        if (ly > 16000) b |= 1ull << 21;
+        if (lx > 16000) b |= 1ull << 22;
+        if (ly < -16000) b |= 1ull << 23;
+        *(uint64_t *)(s + 8) = b;
+        *(int32_t *)(s + 16) = lx;
+        *(int32_t *)(s + 20) = ly;
+        *(int32_t *)(s + 24) = lx;
+        *(int32_t *)(s + 28) = ly;
+        *(uint32_t *)(s + 32) = 1;
+        static uint64_t lb;
+        if (b != lb) LOG("[input] P2 buttons %#llx\n", (unsigned long long)b);
+        lb = b;
+        return;
+    }
     static int nlog;
     if (nlog < 6 && (sampling % 600) == 1) { nlog++; LOG("[input] GetNpadState id %#x lr %llx\n", id, c->x[30]); }
     if (id != npad_id_used(NULL)) return;  // only the one controller (npad_id_used) is connected
@@ -669,18 +738,29 @@ static uint32_t npad_id_used(uint32_t *style) {
 HLE_FUNC("_ZN2nn3hid15GetNpadStyleSetERKj", hid_style_set) {
     uint32_t id = *(uint32_t *)(uintptr_t)c->x[0], style;
     static int nlog;
+    {   static uint32_t seen[16]; static int ns;
+        int k = 0; while (k < ns && seen[k] != id) k++;
+        if (k == ns && ns < 16) { seen[ns++] = id; LOG("[input] style asked for npad id %#x (lr %llx)\n", id, (unsigned long long)c->x[30]); } }
     if (nlog++ < 4) LOG("[input] GetNpadStyleSet id %#x\n", id);
-    c->x[0] = id == npad_id_used(&style) ? style : 0;
+    c->x[0] = id == npad_id_used(&style) ? style : id == P2_NPAD_ID && p2_on() ? P2_STYLE : 0;
 }
 
 // BindNpadStyleSetUpdateEvent(id, SystemEventType*, clear mode): signaled once so the game sees a
 // controller connected.
 #include "../kernel.h"
+static KEvent *style_events[16];
+static int n_style_events;
+static void style_events_signal(void) {
+    pthread_mutex_lock(&g_klock);
+    for (int i = 0; i < n_style_events; i++) kernel_signal(style_events[i]);
+    pthread_mutex_unlock(&g_klock);
+}
 HLE_FUNC("_ZN2nn3hid27BindNpadStyleSetUpdateEventERKjPNS_2os15SystemEventTypeENS3_14EventClearModeE", hid_bind_style_event) {
     uint32_t w, r;
     KEvent *ev = kernel_create_event_pair(&w, &r);
     pthread_mutex_lock(&g_klock);
     kernel_signal(ev);
+    if (n_style_events < 16) style_events[n_style_events++] = ev;
     pthread_mutex_unlock(&g_klock);
     uint64_t clear_mode = c->x[2];
     c->x[0] = c->x[1];
@@ -948,6 +1028,25 @@ static void six_axis_fill(uint8_t *s, int64_t sampling) {
     *(uint32_t *)(s + 0x58) = 1;  // IsConnected
 }
 static int64_t six_axis_sampling;
+// The second controller's sensor (handle id 1): at rest, or shaken (g_p2_shake / the test script's P2_SHAKE: the
+// game's "shake to join").
+static bool p2_handle(Cpu *c) { return c->x[1] && ((*(uint32_t *)(uintptr_t)c->x[1] >> 8) & 0xff) == P2_NPAD_ID && p2_on(); }
+static void p2_six_axis_fill(uint8_t *s, int64_t sampling) {
+    static int64_t k;
+    memset(s, 0, 0x60);
+    *(int64_t *)(s + 0x00) = 5000000;
+    *(int64_t *)(s + 0x08) = sampling;
+    float *acc = (float *)(s + 0x10), *dir = (float *)(s + 0x34);
+    acc[2] = -1;
+    if (g_p2_shake || g_p2_script_shake) {
+        k++;
+        acc[0] = (k / 3) % 2 ? 3.5f : -3.5f;
+        acc[1] = (k / 3) % 2 ? -2.0f : 2.0f;
+        ((float *)(s + 0x1c))[2] = (k / 3) % 2 ? 2.0f : -2.0f;
+    }
+    dir[0] = dir[4] = dir[8] = 1;
+    *(uint32_t *)(s + 0x58) = 1;
+}
 HLE_FUNC("_ZN2nn3hid23GetSixAxisSensorHandlesEPNS0_19SixAxisSensorHandleEiRKjNS_4util10BitFlagSetILi32ENS0_12NpadStyleTagEEE", hid_six_axis_handles) {
     uint32_t *out = (uint32_t *)(uintptr_t)c->x[0];
     int n = (int)c->x[1] < 2 ? (int)c->x[1] : 2;
@@ -984,11 +1083,18 @@ static void six_axis_log(Cpu *c) {  // (LARECOMP_GYRO_TEST: when the game reads 
 }
 HLE_FUNC("_ZN2nn3hid21GetSixAxisSensorStateEPNS0_18SixAxisSensorStateERKNS0_19SixAxisSensorHandleE", hid_six_axis_state) {
     six_axis_log(c);
+    if (p2_handle(c)) { p2_six_axis_fill((uint8_t *)(uintptr_t)c->x[0], ++six_axis_sampling); return; }
     six_axis_fill((uint8_t *)(uintptr_t)c->x[0], ++six_axis_sampling);
 }
 HLE_FUNC("_ZN2nn3hid22GetSixAxisSensorStatesEPNS0_18SixAxisSensorStateEiRKNS0_19SixAxisSensorHandleE", hid_six_axis_states) {
     six_axis_log(c);
     int n = (int)c->x[1];
+    {   uint32_t h = c->x[2] ? *(uint32_t *)(uintptr_t)c->x[2] : 0;
+        if (((h >> 8) & 0xff) == P2_NPAD_ID && p2_on()) {
+            if (n > 0) p2_six_axis_fill((uint8_t *)(uintptr_t)c->x[0], ++six_axis_sampling);
+            c->x[0] = n > 0 ? 1 : 0;
+            return;
+        } }
     if (n > 0) six_axis_fill((uint8_t *)(uintptr_t)c->x[0], ++six_axis_sampling);  // the latest sample only
     c->x[0] = n > 0 ? 1 : 0;
 }

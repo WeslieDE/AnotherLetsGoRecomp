@@ -2,6 +2,7 @@
 // (TLS: OpenSSL loaded with dlopen on POSIX, SChannel on Windows). A connection belongs to one thread at a time.
 #pragma once
 #include <stddef.h>
+#include <stdint.h>
 
 typedef struct WsConn WsConn;
 
@@ -20,3 +21,12 @@ void ws_close(WsConn *c);
 
 // Sec-WebSocket-Accept for a client's Sec-WebSocket-Key (a server's handshake)
 void ws_accept_key(const char *key, char out[32]);
+
+// SHA-1 (the WebSocket handshake's; also runtime/hle/coop.c's message authentication)
+#ifdef __cplusplus
+extern "C" {
+#endif
+void ws_sha1(const uint8_t *d, size_t n, uint8_t out[20]);
+#ifdef __cplusplus
+}
+#endif

@@ -290,6 +290,7 @@ int main(int argc, char **argv) {
         }
         { extern void fps60_configure(void); fps60_configure(); }  // (runtime/hle/fps60.c: the launcher's 60 fps option)
         { extern void wildbattle_configure(void); wildbattle_configure(); }  // (runtime/hle/wildbattle.c: the wild battles option)
+        { extern void coop_configure(void); coop_configure(); }  // (runtime/hle/coop.c: online co-op)
         { extern void controller_skip_configure(void); controller_skip_configure(); }  // (runtime/hle/controller_skip.c)
         { extern void cutscene_configure(void); cutscene_configure(); }  // (runtime/hle/cutscene.c)
         { extern void file_heap_configure(void); file_heap_configure(); }  // (runtime/hle/file_heap.c: issue #55)

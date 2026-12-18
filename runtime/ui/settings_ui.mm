@@ -15,6 +15,7 @@ extern "C" {
 }
 #include <string>
 #include "../lan.h"
+#include "../hle/coop.h"
 #include "osk.h"
 
 // ------------------------------------------------------------------ language
@@ -1067,6 +1068,96 @@ void ui_page_multiplayer(void) {
         char os[200];
         int s = online_status(os, sizeof os);
         ImGui::TextColored(s == ONLINE_S_NO_V6 ? UI_RED_TEXT : UI_TEXT, "%s: %s", UI_T("Status", "Estado", "Состояние"), os);
+    }
+
+    // ---- online co-op
+    ui_group_gap();
+    ui_heading(UI_T("Co-op (two players, one world)", "Co-op (dois jogadores, um mundo)", "Кооператив (двое в одном мире)"));
+    {
+        const char *cl[] = {UI_T("Co-op", "Co-op", "Кооператив")};
+        float cx = ui_label_x(cl, 1);
+        const char *modes[] = {UI_T("Off", "Desligado", "Выкл."), UI_T("Host (my world)", "Anfitrião (meu mundo)", "Хост (мой мир)"),
+                               UI_T("Join a host", "Entrar num anfitrião", "Присоединиться")};
+        ui_pill_row();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(cl[0]);
+        ImGui::SameLine(cx);
+        int mode = g_settings.coop_mode;
+        if (ui_combo("##coopmode", &mode, modes, 3) && mode != g_settings.coop_mode) {
+            g_settings.coop_mode = mode;
+            if (mode == COOP_HOST && !g_settings.coop_code[0]) coop_new_code();
+            settings_save();
+        }
+        ui_tip(UI_T("The host plays their own save; the guest walks around in the host's world. Both games find each other by "
+                    "the code below, over the internet (IPv6, the trackers below), and reconnect by themselves while it stays the same.",
+                    "O anfitrião joga o próprio save; o convidado anda no mundo do anfitrião. Os jogos se acham pelo código abaixo, "
+                    "pela internet (IPv6, os trackers abaixo), e se reconectam sozinhos enquanto ele não mudar.",
+                    "Хост играет своё сохранение; гость ходит по миру хоста. Игры находят друг друга по коду ниже через интернет "
+                    "(IPv6, трекеры ниже) и сами переподключаются, пока код тот же."));
+        if (g_settings.coop_mode == COOP_HOST) {
+            ui_pill_row();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted(UI_T("Your code", "Seu código", "Ваш код"));
+            ImGui::SameLine(cx);
+            char shown[COOP_CODE_LEN + 2];
+            snprintf(shown, sizeof shown, "%.4s-%.4s", g_settings.coop_code, g_settings.coop_code + 4);
+            ImGui::AlignTextToFramePadding();  // (centred in the row, as the buttons)
+            ImGui::TextColored(UI_GOLD, "%s", shown);
+            ImGui::SameLine();
+            float bw = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x - ui_inset()) / 2;
+            if (ui_button(UI_T("Copy", "Copiar", "Копировать"), bw)) SDL_SetClipboardText(g_settings.coop_code);
+            ImGui::SameLine();
+            if (ui_button(UI_T("New code", "Novo código", "Новый код"), bw)) coop_new_code(), settings_save();
+            ui_tip(UI_T("Give this code to the other player. A new code locks out whoever had the old one.",
+                        "Dê este código ao outro jogador. Um código novo tranca quem tinha o antigo.",
+                        "Дайте этот код другому игроку. Новый код отключает тех, у кого был старый."));
+        } else if (g_settings.coop_mode == COOP_GUEST) {
+            static char jc[16];
+            static bool init;
+            if (!init) snprintf(jc, sizeof jc, "%s", g_settings.coop_join), init = true;
+            ui_pill_row();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted(UI_T("Host's code", "Código do anfitrião", "Код хоста"));
+            ImGui::SameLine(cx);
+            ImGui::SetNextItemWidth(x * 0.5f);
+            if (ui_input_text("##coopjoin", jc, sizeof jc, 0, "ABCD-2345", UI_T("Host's code", "Código do anfitrião", "Код хоста"))) {
+                char norm[COOP_CODE_LEN + 1];
+                if (coop_code_normalize(jc, norm) && strcmp(norm, g_settings.coop_join)) {
+                    snprintf(g_settings.coop_join, sizeof g_settings.coop_join, "%s", norm);
+                    settings_save();
+                }
+            }
+            char norm[COOP_CODE_LEN + 1];
+            if (jc[0] && !coop_code_normalize(jc, norm))
+                ImGui::TextColored(UI_RED_TEXT, "%s", UI_T("A code is 8 letters and digits (upper / lower case doesn't matter).",
+                                                           "Um código tem 8 letras e dígitos (maiúsculas / minúsculas tanto faz).",
+                                                           "Код: 8 букв и цифр (регистр не важен)."));
+        }
+        if (g_settings.coop_mode) {
+            char cs[160];
+            int st = coop_status(cs, sizeof cs);
+            const char *t = st == COOP_S_CONNECTED
+                ? (strstr(cs, "menu") ? UI_T("connected (the other player is in a menu)", "conectado (o outro jogador está num menu)",
+                                             "подключено (другой игрок в меню)")
+                                      : UI_T("connected", "conectado", "подключено"))
+                : st == COOP_S_PAUSED ? UI_T("paused: a second controller plays on this computer", "pausado: um segundo controle joga neste computador",
+                                             "пауза: на этом компьютере играет второй контроллер")
+                : g_settings.coop_mode == COOP_HOST ? UI_T("waiting for the other player", "esperando o outro jogador", "ждём другого игрока")
+                : g_settings.coop_join[0] ? UI_T("looking for the host", "procurando o anfitrião", "ищем хоста")
+                                          : UI_T("type the host's code", "digite o código do anfitrião", "введите код хоста");
+            ImGui::TextColored(st == COOP_S_CONNECTED ? UI_GOLD : UI_TEXT, "%s: %s", UI_T("Status", "Estado", "Состояние"), t);
+            ImGui::PushStyleColor(ImGuiCol_Text, UI_TEXT);
+            ImGui::TextWrapped("%s", UI_T("Privacy: while co-op is on, this computer's public IPv6 address is sent to the trackers "
+                                          "below, and the game with the same code connects to it directly. Others without the code "
+                                          "don't learn it.",
+                                          "Privacidade: com o co-op ligado, o endereço IPv6 público deste computador é enviado aos "
+                                          "trackers abaixo, e o jogo com o mesmo código se conecta direto a ele. Quem não tem o "
+                                          "código não o recebe.",
+                                          "Конфиденциальность: пока кооператив включён, публичный IPv6-адрес этого компьютера "
+                                          "отправляется трекерам ниже, и игра с тем же кодом подключается к нему напрямую. Без кода "
+                                          "его никто не узнаёт."));
+            ImGui::PopStyleColor();
+        }
     }
 
     ui_group_gap();

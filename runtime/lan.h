@@ -75,6 +75,9 @@ void lan_manual_remove(const char *addr);
 // ldn.c for nex.c (online play's game servers talk to each other through the control sockets)
 bool lan_peer_send(uint64_t id, const void *p, size_t n);  // to that player's game (false: not heard lately)
 int lan_peer_ids(uint64_t *ids, int max);                  // the players heard in the last 10 s
+// ldn.c for runtime/hle/coop.c (online co-op): its messages, through the same control sockets
+bool lan_coop_send(uint64_t id, const void *p, size_t n);   // (false: not heard lately)
+void coop_on_packet(uint64_t from, const uint8_t *p, size_t n);  // (coop.c; called with ldn's lock held: only queue)
 static inline uint32_t lan_online_vip(uint64_t id) {      // a player's made-up 10.250.x.y (network order)
     uint32_t h = (uint32_t)(id ^ id >> 32);
     h = (h ^ h >> 16) & 0xfffeu;
@@ -89,6 +92,10 @@ int lan_global_v6(LanAddr *out, int max);  // this computer's global IPv6 addres
 void lan_online_peer(const LanAddr *a, uint16_t port, uint64_t id);  // another player's address from a tracker: punch
 // online.c
 void online_start(void);
+// Online co-op (runtime/hle/coop.c): a second torrent, the co-op code's, announced while hash is set (20 ASCII
+// characters; NULL: none). Players found in it are handed to ldn.c as above and to coop_on_found.
+void online_coop_set(const char *hash);
+void coop_on_found(uint64_t id);
 void online_search(void);  // the game's online matchmaking runs: keep searching (call again and again)
 void online_settings_changed(void);           // after g_settings.online / online_trackers / online_stun changed
 bool online_on_stun(const uint8_t *b, int n); // a packet on the IPv6 socket: true when it was a STUN answer

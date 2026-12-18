@@ -122,6 +122,9 @@ static void parse_line(const char *line) {
     else if (!strcmp(key, "movie_audio")) g_settings.movie_audio = atoi(val) != 0;
     else if (!strcmp(key, "show_fps")) g_settings.show_fps = atoi(val) != 0;
     else if (!strcmp(key, "online")) g_settings.online = atoi(val) != 0;
+    else if (!strcmp(key, "coop_mode")) g_settings.coop_mode = atoi(val);
+    else if (!strcmp(key, "coop_code")) strlcpy(g_settings.coop_code, val, sizeof g_settings.coop_code);
+    else if (!strcmp(key, "coop_join")) strlcpy(g_settings.coop_join, val, sizeof g_settings.coop_join);
     else if (!strcmp(key, "resolution")) {
         int n = atoi(val);
         g_settings.res_mode = !strcmp(val, "dynamic") ? RES_DYNAMIC : (!strcmp(val, "75%") || !strcmp(val, "67%")) ? RES_Q75 :
@@ -321,6 +324,9 @@ void settings_save(void) {
     fprintf(f, "online = %d\n", g_settings.online);
     fprintf(f, "online_trackers = %s\n", g_settings.online_trackers);
     fprintf(f, "online_stun = %s\n", g_settings.online_stun);
+    fprintf(f, "coop_mode = %d\n", g_settings.coop_mode);
+    if (g_settings.coop_code[0]) fprintf(f, "coop_code = %s\n", g_settings.coop_code);
+    if (g_settings.coop_join[0]) fprintf(f, "coop_join = %s\n", g_settings.coop_join);
     bind_settings_save(f);
     fclose(f);
 }

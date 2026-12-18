@@ -97,6 +97,11 @@ typedef struct {
     bool online;
     char online_trackers[512];  // ws:// / wss:// tracker URLs, ',' between (all used at once)
     char online_stun[256];      // STUN servers host:port, ',' between (this computer's public IPv6 address)
+    // Online co-op (F12 Multiplayer, runtime/hle/coop.c): 0 off, 1 hosting (coop_code is given to the other player),
+    // 2 joining with coop_join (the host's code). Codes: 8 letters / digits, upper case (typed in any case)
+    int coop_mode;
+    char coop_code[12];
+    char coop_join[12];
     char mod[1024];      // the active mods (mods/<name>/), '|' between them, the first one's files win; empty = none (runtime/mods.h)
 } Settings;
 
