@@ -9,6 +9,9 @@
 #else
 #include <dlfcn.h>
 #endif
+#if defined(__x86_64__)
+#include <cpuid.h>
+#endif
 
 #include "paths.h"
 #include "rt.h"
@@ -16,12 +19,32 @@
 static const GameLibTables *g_tables;
 static char g_error[256];
 
+#if defined(__x86_64__)
+// x86-64-v3, feature by feature straight from CPUID (AVX, AVX2, BMI1, BMI2, F16C, FMA, LZCNT, MOVBE, plus the OS
+// saving the AVX state). Not __builtin_cpu_supports("x86-64-v3"): clang reads that from __cpu_features2 of the
+// runtime library it links, and the libgcc of older toolchains (GCC 11, Ubuntu 22.04: the release build) never sets
+// that bit, so every CPU came out as v2.
+static bool cpu_has_x86_64_v3(void) {
+    unsigned a, b, c, d;
+    if (!__get_cpuid(1, &a, &b, &c, &d)) return false;
+    const bool fma = c >> 12 & 1, movbe = c >> 22 & 1, osxsave = c >> 27 & 1, avx = c >> 28 & 1, f16c = c >> 29 & 1;
+    if (!(fma && movbe && osxsave && avx && f16c)) return false;
+    unsigned xcr0_lo, xcr0_hi;
+    __asm__ volatile("xgetbv" : "=a"(xcr0_lo), "=d"(xcr0_hi) : "c"(0));
+    if ((xcr0_lo & 6) != 6) return false;  // XMM and YMM state enabled by the OS
+    if (!__get_cpuid_count(7, 0, &a, &b, &c, &d)) return false;
+    const bool bmi1 = b >> 3 & 1, avx2 = b >> 5 & 1, bmi2 = b >> 8 & 1;
+    if (!(bmi1 && avx2 && bmi2)) return false;
+    if (!__get_cpuid(0x80000001, &a, &b, &c, &d)) return false;
+    return c >> 5 & 1;  // LZCNT (ABM)
+}
+#endif
+
 const char *gamelib_cpu_level(void) {
 #if defined(__x86_64__)
     static const char *level;
     if (!level) {
-        __builtin_cpu_init();
-        level = __builtin_cpu_supports("x86-64-v3") ? "v3" : "v2";
+        level = cpu_has_x86_64_v3() ? "v3" : "v2";
         const char *env = getenv("LARECOMP_GAME_CPU");
         if (env && !strcmp(env, "v2")) level = "v2";
     }

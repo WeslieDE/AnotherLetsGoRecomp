@@ -16,6 +16,9 @@
   network namespaces: battle (LAN broadcast), trade (no broadcast: found by the sweep), battle (/32 addresses: by the
   typed address), battle over IPv6 only (a typed IPv6 address: the search stays IPv4, a typed IPv6 address works
   and the game listens on IPv6 too). Details: [docs/MULTIPLAYER.md](docs/MULTIPLAYER.md).
+- **Faster game code on the release builds**: the x86-64-v3 check (AVX2, FMA, BMI2, ...) reads CPUID feature by
+  feature now. `__builtin_cpu_supports("x86-64-v3")` relies on the linked libgcc, and the one of the release build
+  (GCC 11, Ubuntu 22.04) never reports it, so every CPU got the slower x86-64-v2 game code.
 
 ## 0.7.9 (2026-12-18)
 
